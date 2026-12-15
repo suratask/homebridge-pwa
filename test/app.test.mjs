@@ -38,6 +38,8 @@ test('each TV is one tile that opens a remote and knows its volume buttons', () 
   const tv = (d) => [a(`${d}tv`, 'Television', { device: d, writable: ['Active', 'RemoteKey'] }), a(`${d}sp`, 'TelevisionSpeaker', { device: d, writable: ['VolumeSelector'] }), a(`${d}in`, 'InputSource', { device: d })];
   const list = dev.foldDevices([...tv('A'), ...tv('B')]);
   assert.deepEqual(list.map((x) => [x.id, x.volumeId]), [['Atv', 'Asp'], ['Btv', 'Bsp']]);
+  const real = dev.foldDevices(tv('C').map((x) => (x.type === 'TelevisionSpeaker' ? { ...x, type: 'Speaker' } : x)));
+  assert.deepEqual(real.map((x) => [x.id, x.volumeId]), [['Ctv', 'Csp']], 'the name Homebridge really uses');
   assert.equal(acc.tapAction(list[0]), null);
   assert.equal(dev.foldDevices([a('i', 'InputSource', { device: 'C' })]).length, 1);
 });
