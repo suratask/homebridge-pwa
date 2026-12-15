@@ -1,0 +1,136 @@
+// A pretend Homebridge server, so the app can be tried without one.
+
+import { DoorState, type Accessory, type Backend, type Plugin, type ServerStatus } from './api';
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const t = () => new Date().toLocaleTimeString([], { hour12: false });
+const C = { reset: '\x1b[0m', yellow: '\x1b[33m', red: '\x1b[31m', cyan: '\x1b[36m', green: '\x1b[32m', magenta: '\x1b[35m' };
+
+export class DemoApi implements Backend {
+  readonly demo = true;
+  readonly host = 'Demo server';
+  private started = Date.now() - 535_000_000;
+  private listeners = new Set<(s: string) => void>();
+  private doorTimer?: ReturnType<typeof setTimeout>;
+
+  private items: Accessory[] = [
+    { id: 'garage', name: 'Garage Door', type: 'GarageDoorOpener', room: 'Garage', writable: ['TargetDoorState', 'LockTargetState'],
+      values: { CurrentDoorState: DoorState.CLOSED, TargetDoorState: 1, ObstructionDetected: false, LockCurrentState: 0, LockTargetState: 0 } },
+    { id: 'glight', name: 'Garage Light', type: 'Lightbulb', room: 'Garage', writable: ['On'], values: { On: false } },
+    { id: 'porch', name: 'Porch Light', type: 'Lightbulb', room: 'Outside', writable: ['On', 'Brightness'], values: { On: true, Brightness: 80 } },
+    { id: 'door', name: 'Front Door', type: 'LockMechanism', room: 'Outside', writable: ['LockTargetState'], values: { LockCurrentState: 1, LockTargetState: 1 } },
+    { id: 'drive', name: 'Driveway', type: 'MotionSensor', room: 'Outside', writable: [], values: { MotionDetected: false } },
+    { id: 'lamp', name: 'Floor Lamp', type: 'Lightbulb', room: 'Living Room', writable: ['On', 'Brightness'], values: { On: true, Brightness: 45 } },
+    { id: 'tv', name: 'TV', type: 'Switch', room: 'Living Room', writable: ['On'], values: { On: false } },
+    { id: 'thermo', name: 'Thermostat', type: 'Thermostat', room: 'Living Room', writable: ['TargetTemperature'],
+      values: { CurrentTemperature: 20.5, TargetTemperature: 21, CurrentHeatingCoolingState: 1 } },
+    { id: 'fan', name: 'Ceiling Fan', type: 'Fan', room: 'Bedroom', writable: ['On'], values: { On: false } },
+    { id: 'kettle', name: 'Kettle', type: 'Outlet', room: 'Kitchen', writable: ['On'], values: { On: false } }
+  ];
+
+  private pluginList: Plugin[] = [
+    { name: 'homebridge-ratgdo', displayName: 'Homebridge ratgdo', description: 'Local control of Security+ garage openers', installedVersion: '2.1.0', latestVersion: '2.2.0', updateAvailable: true, verified: true },
+    { name: 'homebridge-hue', displayName: 'Homebridge Hue', description: 'Philips Hue bridges', installedVersion: '0.13.4', latestVersion: '0.13.5', updateAvailable: true, verified: true },
+    { name: 'homebridge-tplink-smarthome', displayName: 'TP-Link Smart Home', description: 'Plugs and switches', installedVersion: '8.0.1', latestVersion: '8.0.1', updateAvailable: false, verified: true },
+    { name: 'homebridge-camera-ffmpeg', displayName: 'Camera FFmpeg', description: 'IP cameras', installedVersion: '3.1.4', latestVersion: '3.1.4', updateAvailable: false, verified: true }
+  ];
+
+  async status(): Promise<ServerStatus> {
+    await wait(150);
+    return {
+      state: 'up',
+      cpu: 8 + Math.round(Math.random() * 8),
+      ram: 37 + Math.round(Math.random() * 3),
+      uptimeSec: (Date.now() - this.started) / 1000,
+      homebridgeVersion: '1.8.4',
+      nodeVersion: '22.11.0'
+    };
+  }
+
+  async accessories() {
+    await wait(150);
+    return this.items.map((a) => ({ ...a, values: { ...a.values } }));
+  }
+
+  async setValue(id: string, characteristic: string, value: unknown) {
+    await wait(200);
+    const a = this.items.find((x) => x.id === id);
+    if (!a) throw new Error('Accessory not found');
+    a.values[characteristic] = value;
+    if (a.type === 'LockMechanism' || characteristic === 'LockTargetState') a.values.LockCurrentState = value;
+    if (characteristic === 'TargetDoorState') this.moveDoor(a, value as number);
+    this.log('ratgdo', 'info', `${a.name}: ${characteristic} → ${String(value)}`);
+  }
+
+  private moveDoor(a: Accessory, target: number) {
+    clearTimeout(this.doorTimer);
+    const opening = target === DoorState.OPEN;
+    a.values.CurrentDoorState = opening ? DoorState.OPENING : DoorState.CLOSING;
+    this.log('ratgdo', 'info', `${a.name}: ${opening ? 'opening' : 'closing'}`);
+    this.doorTimer = setTimeout(() => {
+      a.values.CurrentDoorState = opening ? DoorState.OPEN : DoorState.CLOSED;
+      this.log('ratgdo', 'info', `${a.name}: ${opening ? 'open' : 'closed'}`);
+    }, 8000);
+  }
+
+  async plugins() {
+    await wait(200);
+    return this.pluginList.map((p) => ({ ...p }));
+  }
+
+  async searchPlugins(query: string) {
+    await wait(300);
+    const all: Plugin[] = [
+      { name: 'homebridge-ring', displayName: 'Ring', description: 'Doorbells, cameras and alarm', updateAvailable: false, verified: true },
+      { name: 'homebridge-tuya', displayName: 'Tuya', description: 'Smart plugs, bulbs and switches', updateAvailable: false, verified: true },
+      { name: 'homebridge-ecobee', displayName: 'ecobee', description: 'Thermostats and room sensors', updateAvailable: false, verified: false },
+      { name: 'homebridge-roomba', displayName: 'Roomba', description: 'Robot vacuums', updateAvailable: false, verified: true }
+    ];
+    const q = query.toLowerCase();
+    return all.filter((p) => !q || p.name.includes(q) || p.description.toLowerCase().includes(q));
+  }
+
+  async updatePlugin(name: string, onOutput: (s: string) => void) {
+    const p = this.pluginList.find((x) => x.name === name);
+    for (const line of [`npm install ${name}@latest`, 'added 1 package in 3s', 'Done.']) {
+      await wait(500);
+      onOutput(line + '\r\n');
+    }
+    if (p) { p.installedVersion = p.latestVersion; p.updateAvailable = false; }
+  }
+
+  async restart() {
+    await wait(400);
+    this.started = Date.now();
+    this.log('Homebridge', 'info', 'Restarting Homebridge…');
+  }
+
+  tailLog(onData: (s: string) => void) {
+    this.listeners.add(onData);
+    const history: [string, string, string][] = [
+      ['Homebridge', 'info', 'Loaded 4 plugins, 10 accessories'],
+      ['Homebridge', 'info', 'Homebridge v1.8.4 is running on port 51826'],
+      ['hue', 'warn', 'Bridge firmware update available'],
+      ['tplink', 'error', 'Kettle (192.168.1.48) did not respond, retrying in 30s'],
+      ['hue', 'info', 'Porch Light set to 80%'],
+      ['camera', 'warn', 'Driveway: stream took 4.2s to start, check bitrate']
+    ];
+    for (const h of history) onData(this.format(...h));
+    const timer = setInterval(() => {
+      const drive = this.items.find((x) => x.id === 'drive')!;
+      drive.values.MotionDetected = !drive.values.MotionDetected;
+      if (drive.values.MotionDetected) this.log('ratgdo', 'info', 'Motion detected near opener');
+    }, 15000);
+    return () => { this.listeners.delete(onData); clearInterval(timer); };
+  }
+
+  private format(plugin: string, level: string, msg: string) {
+    const color = level === 'error' ? C.red : level === 'warn' ? C.yellow : '';
+    return `${C.reset}[${t()}] ${C.cyan}[${plugin}]${C.reset} ${color}${msg}${C.reset}\r\n`;
+  }
+
+  private log(plugin: string, level: string, msg: string) {
+    const line = this.format(plugin, level, msg);
+    this.listeners.forEach((l) => l(line));
+  }
+}

@@ -1,0 +1,268 @@
+// Talks to the Homebridge Config UI X API (the web UI that ships with Homebridge).
+// The app is served from the same origin as that API (see server/server.mjs),
+// so every request is a relative /api/... path and needs no CORS.
+
+import { io, type Socket } from 'socket.io-client';
+
+export type ServerState = 'up' | 'down' | 'pending' | 'unknown';
+
+export interface ServerStatus {
+  state: ServerState;
+  cpu: number; // percent 0-100
+  ram: number; // percent 0-100
+  uptimeSec: number;
+  homebridgeVersion?: string;
+  nodeVersion?: string;
+}
+
+export interface Accessory {
+  id: string; // Config UI X uniqueId
+  name: string;
+  type: string; // HAP service type, e.g. GarageDoorOpener, Lightbulb
+  room: string;
+  values: Record<string, unknown>;
+  writable: string[]; // characteristic types that can be set
+}
+
+export interface Plugin {
+  name: string;
+  displayName: string;
+  description: string;
+  installedVersion?: string;
+  latestVersion?: string;
+  updateAvailable: boolean;
+  verified: boolean;
+}
+
+export interface Backend {
+  readonly host: string;
+  readonly demo: boolean;
+  status(): Promise<ServerStatus>;
+  accessories(): Promise<Accessory[]>;
+  setValue(id: string, characteristic: string, value: unknown): Promise<void>;
+  plugins(): Promise<Plugin[]>;
+  searchPlugins(query: string): Promise<Plugin[]>;
+  updatePlugin(name: string, onOutput: (text: string) => void): Promise<void>;
+  restart(): Promise<void>;
+  tailLog(onData: (text: string) => void): () => void;
+}
+
+export class AuthError extends Error {}
+export class OtpRequiredError extends Error {}
+
+const TOKEN_KEY = 'hb.token';
+
+export const tokenStore = {
+  get: () => localStorage.getItem(TOKEN_KEY),
+  set: (t: string) => localStorage.setItem(TOKEN_KEY, t),
+  clear: () => localStorage.removeItem(TOKEN_KEY)
+};
+
+/**
+ * When the app sits behind Cloudflare Access and its sign-in has expired, Access answers API calls
+ * with a redirect to its own sign-in page, which fetch reports as a network error. Check for that,
+ * and if so open /reauth: the service worker never caches that path, so the request reaches
+ * Cloudflare, which signs the person in and sends them back to the app.
+ */
+async function accessExpired(): Promise<boolean> {
+  if (!navigator.onLine) return false;
+  try {
+    const probe = await fetch('/reauth', { redirect: 'manual', cache: 'no-store', credentials: 'include' });
+    return probe.type === 'opaqueredirect';
+  } catch {
+    return false;
+  }
+}
+
+export class ReauthError extends Error {}
+
+async function request<T>(path: string, init: RequestInit = {}, token?: string | null): Promise<T> {
+  const headers = new Headers(init.headers);
+  if (init.body) headers.set('Content-Type', 'application/json');
+  if (token) headers.set('Authorization', `Bearer ${token}`);
+  let res: Response;
+  try {
+    res = await fetch(path, { ...init, headers, credentials: 'include' });
+  } catch (e) {
+    // Only try once a minute, so a misconfigured proxy can never cause a redirect loop.
+    const last = Number(sessionStorage.getItem('hb.reauthAt') ?? 0);
+    if (Date.now() - last > 60_000 && await accessExpired()) {
+      sessionStorage.setItem('hb.reauthAt', String(Date.now()));
+      location.assign('/reauth');
+      throw new ReauthError('Signing you in to Cloudflare again…');
+    }
+    throw e;
+  }
+  if (res.status === 401 || res.status === 403) throw new AuthError('Your session has ended. Sign in again.');
+  if (res.status === 412) throw new OtpRequiredError('Enter your two-factor code.');
+  if (!res.ok) {
+    let message = `${res.status} ${res.statusText}`;
+    try {
+      const body = await res.json();
+      if (body?.message) message = Array.isArray(body.message) ? body.message.join(', ') : String(body.message);
+    } catch { /* body was not JSON */ }
+    throw new Error(message);
+  }
+  const text = await res.text();
+  return (text ? JSON.parse(text) : undefined) as T;
+}
+
+/** Signs in and returns a token. Uses the no-auth endpoint if the server has sign-in turned off. */
+export async function signIn(username: string, password: string, otp?: string): Promise<string> {
+  const settings = await request<{ formAuth?: boolean }>('/api/auth/settings').catch(() => ({ formAuth: true }));
+  try {
+    const res = settings.formAuth === false
+      ? await request<{ access_token: string }>('/api/auth/noauth', { method: 'POST', body: '{}' })
+      : await request<{ access_token: string }>('/api/auth/login', {
+          method: 'POST',
+          body: JSON.stringify(otp ? { username, password, otp } : { username, password })
+        });
+    return res.access_token;
+  } catch (e) {
+    if (e instanceof AuthError) throw new Error(otp ? 'Wrong username, password or code.' : 'Wrong username or password.');
+    throw e;
+  }
+}
+
+/** Uses a fallback if one status call fails, but still signs out if the session has ended. */
+const soft = <T,>(p: Promise<T>, fallback: T): Promise<T> =>
+  p.catch((e) => { if (e instanceof AuthError) throw e; return fallback; });
+
+const num = (v: unknown, fallback = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : fallback);
+
+interface RawService {
+  uniqueId: string;
+  type: string;
+  serviceName?: string;
+  values?: Record<string, unknown>;
+  serviceCharacteristics?: { type: string; canWrite?: boolean; value?: unknown }[];
+  accessoryInformation?: Record<string, string>;
+}
+
+export class HomebridgeApi implements Backend {
+  readonly demo = false;
+  readonly host = location.host;
+  private sockets = new Map<string, Socket>();
+
+  constructor(private token: string) {}
+
+  private get<T>(path: string) {
+    return request<T>(path, {}, this.token);
+  }
+
+  private socket(namespace: string): Socket {
+    let s = this.sockets.get(namespace);
+    if (!s) {
+      s = io(namespace, { path: '/socket.io', query: { token: this.token }, transports: ['websocket'] });
+      this.sockets.set(namespace, s);
+    }
+    return s;
+  }
+
+  async status(): Promise<ServerStatus> {
+    const [hb, cpu, ram, up, ver, node] = await Promise.all([
+      soft(this.get<{ status?: ServerState }>('/api/status/homebridge'), { status: 'unknown' as const }),
+      soft(this.get<{ currentLoad?: number }>('/api/status/cpu'), { currentLoad: 0 }),
+      soft(this.get<{ mem?: { total?: number; available?: number } }>('/api/status/ram'), { mem: undefined }),
+      soft(this.get<{ processUptime?: number }>('/api/status/uptime'), { processUptime: 0 }),
+      soft(this.get<{ installedVersion?: string }>('/api/status/homebridge-version'), { installedVersion: undefined }),
+      soft(this.get<{ currentVersion?: string }>('/api/status/nodejs'), { currentVersion: undefined })
+    ]);
+    const total = num(ram.mem?.total, 1);
+    return {
+      state: hb.status ?? 'unknown',
+      cpu: Math.round(num(cpu.currentLoad)),
+      ram: Math.round(((total - num(ram.mem?.available, total)) / total) * 100),
+      uptimeSec: num(up.processUptime),
+      homebridgeVersion: ver.installedVersion,
+      nodeVersion: node.currentVersion?.replace(/^v/, '')
+    };
+  }
+
+  async accessories(): Promise<Accessory[]> {
+    // /api/accessories needs Homebridge running in insecure mode (-I), which Config UI X turns on by default.
+    const [services, layout] = await Promise.all([
+      this.get<RawService[]>('/api/accessories'),
+      this.get<{ name: string; services: { uniqueId: string }[] }[]>('/api/accessories/layout').catch(() => [])
+    ]);
+    const roomOf = new Map<string, string>();
+    for (const room of layout) for (const s of room.services ?? []) roomOf.set(s.uniqueId, room.name);
+    return services
+      .filter((s) => s.type !== 'AccessoryInformation' && s.type !== 'ProtocolInformation')
+      .map((s) => ({
+        id: s.uniqueId,
+        name: s.serviceName || s.accessoryInformation?.Name || s.type,
+        type: s.type,
+        room: roomOf.get(s.uniqueId) ?? 'Default Room',
+        values: s.values ?? {},
+        writable: (s.serviceCharacteristics ?? []).filter((c) => c.canWrite).map((c) => c.type)
+      }));
+  }
+
+  async setValue(id: string, characteristic: string, value: unknown) {
+    await request(`/api/accessories/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify({ characteristicType: characteristic, value })
+    }, this.token);
+  }
+
+  async plugins(): Promise<Plugin[]> {
+    return (await this.get<RawPlugin[]>('/api/plugins')).map(toPlugin);
+  }
+
+  async searchPlugins(query: string): Promise<Plugin[]> {
+    return (await this.get<RawPlugin[]>(`/api/plugins/search/${encodeURIComponent(query)}`)).map(toPlugin);
+  }
+
+  updatePlugin(name: string, onOutput: (text: string) => void): Promise<void> {
+    const s = this.socket('/plugins');
+    s.on('stdout', onOutput);
+    return new Promise<void>((resolve, reject) => {
+      s.emit('update', { name, version: 'latest', termCols: 80, termRows: 24 }, (res: unknown) => {
+        s.off('stdout', onOutput);
+        const err = (res as { error?: unknown } | undefined)?.error;
+        if (err) reject(new Error(typeof err === 'string' ? err : 'Update failed. Check the logs.'));
+        else resolve();
+      });
+    });
+  }
+
+  async restart() {
+    await request('/api/server/restart', { method: 'PUT' }, this.token);
+  }
+
+  tailLog(onData: (text: string) => void) {
+    const s = this.socket('/log');
+    const start = () => s.emit('tail-log', { cols: 120, rows: 40 });
+    s.on('stdout', onData);
+    s.on('connect', start);
+    if (s.connected) start();
+    return () => {
+      s.off('stdout', onData);
+      s.off('connect', start);
+    };
+  }
+}
+
+interface RawPlugin {
+  name: string;
+  displayName?: string;
+  description?: string;
+  installedVersion?: string;
+  latestVersion?: string;
+  updateAvailable?: boolean;
+  verifiedPlugin?: boolean;
+}
+
+const toPlugin = (p: RawPlugin): Plugin => ({
+  name: p.name,
+  displayName: p.displayName || p.name,
+  description: p.description ?? '',
+  installedVersion: p.installedVersion,
+  latestVersion: p.latestVersion,
+  updateAvailable: !!p.updateAvailable,
+  verified: !!p.verifiedPlugin
+});
+
+// HAP door states, shared by the real and demo back ends.
+export const DoorState = { OPEN: 0, CLOSED: 1, OPENING: 2, CLOSING: 3, STOPPED: 4 } as const;
