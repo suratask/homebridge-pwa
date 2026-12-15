@@ -34,6 +34,8 @@ export interface Accessory {
   battery?: Battery;
   model?: string;
   volumeId?: string; // a TV's speaker, which takes the volume buttons
+  muted?: boolean; // only for TVs that can be muted
+  inputs?: { id: number; name: string }[]; // a TV's inputs, or an Echo's shortcuts
 }
 
 export interface Battery { level?: number; low: boolean; charging: boolean }

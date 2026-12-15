@@ -16,6 +16,8 @@ export function Remote({ a, simple, set }: Props) {
   // 0 is up and 1 is down.
   const volume = (dir: 0 | 1) => () => send({ ...a, id: a.volumeId! }, 'VolumeSelector', dir);
   const on = a.values.Active === 1;
+  // An Echo's "Fire TV" input does the same as the Home button.
+  const inputs = (a.inputs ?? []).filter((i) => !simple || i.id !== 1);
   return (
     <div class="remote" role="group" aria-label="Remote">
       {!simple && a.writable.includes('Active') && (
@@ -37,7 +39,16 @@ export function Remote({ a, simple, set }: Props) {
       {a.volumeId && (
         <div class="remote-row">
           <button class="btn" aria-label="Volume down" onClick={volume(1)}>Volume −</button>
+          {a.muted !== undefined && <button class={`btn${a.muted ? ' on' : ''}`} aria-pressed={a.muted} onClick={() => send({ ...a, id: a.volumeId! }, 'Mute', !a.muted)}>Mute</button>}
           <button class="btn" aria-label="Volume up" onClick={volume(0)}>Volume +</button>
+        </div>
+      )}
+      {inputs.length > 0 && (
+        <div class="remote-inputs" role="group" aria-label={simple ? 'Shortcuts' : 'Inputs'}>
+          {inputs.map((i) => {
+            const chosen = !simple && a.values.ActiveIdentifier === i.id;
+            return <button key={i.id} class={`btn${chosen ? ' on' : ''}`} aria-pressed={simple ? undefined : chosen} onClick={() => send(a, 'ActiveIdentifier', i.id)}>{i.name}</button>;
+          })}
         </div>
       )}
       {simple && <p class="muted small">Home opens the Fire TV home screen. If Play / Pause does nothing the first time, press it again.</p>}

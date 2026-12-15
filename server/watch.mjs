@@ -1,5 +1,6 @@
 // Watches doors, motion and alarms for the activity list, and decides when to send a notification.
 import fs from 'node:fs';
+import path from 'node:path';
 import { Trends } from './trends.mjs';
 import { isListening, loadBridges, readSensors, readValues } from './hap.mjs';
 
@@ -79,6 +80,7 @@ export class Watcher {
     const results = await Promise.all(list.map((b) => this.check(b)));
     this.trends.add(this.readings);
     this.reportDown(list);
+    this.checkEchos();
     const readable = results.filter((r) => r === 'ok').length;
     this.problem = readable || !results.length ? null
       : results.includes('refused') ? 'Homebridge needs insecure mode for this.' : "Homebridge isn't answering.";
@@ -132,6 +134,22 @@ export class Watcher {
     if (s.kind === 'battery' && value === 1) {
       this.notify((p) => p.battery, { title: 'Battery low', body: `${s.name} needs a new battery or a charge.`, tag: `battery-${s.key}`, url: '/#/accessories' });
     }
+  }
+
+  /** The Echo Show plugin writes down when its Amazon sign-in has ended. Told once each time that happens. */
+  checkEchos() {
+    let s;
+    try { s = JSON.parse(fs.readFileSync(path.join(path.dirname(this.configFile), 'echo-show-status.json'), 'utf8')); } catch { return; } // no such plugin
+    if (s?.state !== 'signin' && s?.state !== 'ok') return;
+    const told = this.store.read('echo-signin.json', null);
+    if (s.state === 'ok') {
+      if (told !== null) { this.store.write('echo-signin.json', null); this.record('plugin', 'Echo Shows', 'Signed in to Amazon again'); }
+      return;
+    }
+    if (told === s.since) return;
+    this.store.write('echo-signin.json', s.since);
+    this.record('plugin', 'Echo Shows', 'Amazon sign-in ended');
+    this.notify((p) => p.plugins, { title: 'Echo Shows need a new sign-in', body: 'The Amazon sign-in has ended. Add a new one in the Echo Show plugin settings.', tag: 'echo-signin', url: '/#/plugins' });
   }
 
   reportDown(list) {

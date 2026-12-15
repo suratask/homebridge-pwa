@@ -437,6 +437,9 @@ button.pair-row:focus-visible { outline-offset: -2px; }
 .sheet .remote-row .btn { min-height: 56px; justify-content: center; background: var(--card-2); }
 .sheet .alarm-modes .btn { min-height: 56px; padding: 0 6px; justify-content: center; }
 .alarm-modes .btn.on { background: var(--inverse); color: var(--inverse-text); }
+.remote-inputs { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: 10px; }
+.sheet .remote-inputs .btn { min-height: 48px; justify-content: center; background: var(--card-2); overflow-wrap: anywhere; }
+.sheet .remote .btn.on { background: var(--inverse); color: var(--inverse-text); }
 .remote-pad { display: grid; grid-template: repeat(3, 56px) / repeat(3, 72px); gap: 8px; justify-content: center; }
 .sheet .remote-pad .btn { padding: 0; justify-content: center; }
 .remote-pad .up { grid-area: 1 / 2; } .remote-pad .left { grid-area: 2 / 1; } .remote-pad .ok { grid-area: 2 / 2; }

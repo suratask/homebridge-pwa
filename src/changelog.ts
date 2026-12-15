@@ -2,6 +2,11 @@
 export interface Release { version: string; date: string; items: string[] }
 
 export const releases: Release[] = [
+  { version: '1.2.0', date: '2026-12-15', items: [
+    'Shortcuts and Mute on the Echo Show remote. Add shortcuts in the Echo Show plugin settings.',
+    'Inputs on the remote of other TVs.',
+    'A notification when the Echo Shows need a new Amazon sign-in.'
+  ] },
   { version: '1.1.0', date: '2026-12-15', items: [
     'Trends: charts of temperature, humidity and air quality over a day, week or month, under Activity.',
     'Light mode. It follows your device, or choose one under Home → ⋯.',

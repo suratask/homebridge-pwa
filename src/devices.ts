@@ -36,6 +36,19 @@ function standIn(parts: Accessory[]): Accessory {
   return INTERNAL.has(a.type) ? { ...a, writable: [] } : a;
 }
 
+function tv(a: Accessory, parts: Accessory[], speaker?: Accessory): Accessory {
+  const inputs = a.writable.includes('ActiveIdentifier')
+    ? parts.filter((p) => p.type === 'InputSource' && typeof p.values.Identifier === 'number')
+      .map((p) => ({ id: p.values.Identifier as number, name: String(p.values.ConfiguredName || p.name) }))
+    : [];
+  return {
+    ...a,
+    ...(inputs.length && { inputs }),
+    ...(speaker && { volumeId: speaker.id }),
+    ...(speaker?.writable.includes('Mute') && { muted: Boolean(speaker.values.Mute) })
+  };
+}
+
 /** Keeps the order of the list. Entries without a `device` are never grouped with others. */
 export function foldDevices(list: Accessory[]): Accessory[] {
   const devices = new Map<string, Accessory[]>();
@@ -51,7 +64,7 @@ export function foldDevices(list: Accessory[]): Accessory[] {
     // Homebridge calls a TV's speaker "Speaker" in its list.
     const speaker = parts.find((a) => PARTS.has(a.type) && a.writable.includes('VolumeSelector'));
     for (const part of main.length ? main : [standIn(parts)]) {
-      const a = part.type === 'Television' && speaker ? { ...part, volumeId: speaker.id } : part;
+      const a = part.type === 'Television' ? tv(part, parts, speaker) : part;
       // Some sensors report a low battery themselves instead of having a battery entry.
       const battery = source ? batteryOf(source) : 'StatusLowBattery' in a.values ? batteryOf(a) : undefined;
       shown.set(a.id, battery ? { ...a, battery } : a);

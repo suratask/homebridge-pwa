@@ -123,3 +123,18 @@ test("What's new matches the version being built", async () => {
   const { version } = JSON.parse(await (await import('node:fs/promises')).readFile('package.json', 'utf8'));
   assert.equal(log.releases[0].version, version);
 });
+
+test("a TV's inputs and mute end up on its remote", () => {
+  const v = (id, type, writable, values) => a(id, type, { device: 'E', writable, values });
+  const [echo, ...rest] = dev.foldDevices([
+    { ...v('e', 'Television', ['Active', 'RemoteKey', 'ActiveIdentifier'], { Active: 1 }), model: 'Echo Show with Fire TV' },
+    v('i1', 'InputSource', [], { Identifier: 1, ConfiguredName: 'Fire TV' }), v('i2', 'InputSource', [], { Identifier: 77, ConfiguredName: 'Netflix' }),
+    v('s', 'Speaker', ['Mute', 'VolumeSelector'], { Mute: 1 })
+  ]);
+  assert.equal(rest.length, 0);
+  assert.deepEqual(echo.inputs, [{ id: 1, name: 'Fire TV' }, { id: 77, name: 'Netflix' }]);
+  assert.equal(echo.muted, true);
+  assert.equal(acc.describe(echo), 'Remote');
+  for (const Active of [0, null]) assert.equal(acc.describe({ ...echo, values: { Active } }), 'Not responding');
+  assert.equal(acc.isOn(echo), false, 'an Echo that is simply there is not "on"');
+});

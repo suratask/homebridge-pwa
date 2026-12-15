@@ -115,3 +115,21 @@ test('bridges and sensors are found in real-looking data', () => {
   ] }]);
   assert.deepEqual(s.map((x) => [x.kind, x.name, x.query]), [['garageSensor', 'Garage Door', '2.9'], ['battery', 'Garage Door', '2.10']]);
 });
+
+test('an ended Amazon sign-in is told once, also over a restart', async () => {
+  const w = setup();
+  const d = dir(), file = path.join(d, 'echo-show-status.json');
+  const put = (state, since) => fs.writeFileSync(file, JSON.stringify({ state, since }));
+  w.watcher.configFile = path.join(d, 'config.json');
+  await w.after(0); put('ok', 1); await w.after(15_000); put('unreachable', 2); await w.after(15_000);
+  assert.deepEqual(w.sent, []);
+  put('signin', 3); await w.after(15_000); await w.after(15_000);
+  assert.deepEqual(w.sent, ['a: Echo Shows need a new sign-in']);
+  const again = new Watcher({ configFile: w.watcher.configFile, store: w.store, notify: () => w.sent.push('again'), now: () => w.now, hap: w.watcher.hap });
+  await again.tick();
+  assert.equal(w.sent.length, 1);
+  put('ok', 4); await w.after(15_000); put('signin', 5); await w.after(15_000);
+  assert.equal(w.sent.length, 2);
+  fs.writeFileSync(file, 'broken'); await w.after(15_000);
+  assert.deepEqual(w.watcher.events.map((e) => e.text), ['Amazon sign-in ended', 'Signed in to Amazon again', 'Amazon sign-in ended']);
+});

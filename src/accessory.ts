@@ -82,7 +82,7 @@ export function confirmation(a: Accessory & { originalName?: string }, character
 }
 
 export function describe(a: Accessory): string {
-  if (isEchoShow(a)) return 'Remote';
+  if (isEchoShow(a)) return a.values.Active ? 'Remote' : 'Not responding'; // the plugin always says 1 while it can reach the Echo
   const v = a.values;
   if (detectors[a.type]) return describeDetector(a, detectors[a.type]);
   switch (a.type) {
