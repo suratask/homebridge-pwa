@@ -1,11 +1,14 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useState } from 'preact/hooks';
 import { airWords, alarmWords, batteryText, describe, doorWarning, hasRemote, iconFor, isAlert, isEchoShow, isOn, tapAction } from '../accessory';
+import { airOf } from '../purifier';
 import { fahrenheit } from '../units';
 import { useApp } from '../context';
 import { toggle, updateLayout, type Arranged } from '../organizer';
 import { Icon } from './Icon';
+import { PurifierControls } from './PurifierControls';
 import { Remote } from './Remote';
 import { Sheet } from './Sheet';
+import { Slider } from './Slider';
 
 interface Props {
   a: Arranged;
@@ -37,33 +40,16 @@ function formatValue(key: string, v: unknown): string {
   return String(v);
 }
 
-/** A slider that only sends its value when the person lets go. */
-function Slider({ label, value, min = 0, max = 100, step = 1, unit = '%', onCommit }: {
-  label: string; value: number; min?: number; max?: number; step?: number; unit?: string; onCommit: (v: number) => void;
-}) {
-  const [v, setV] = useState(value);
-  const [dragging, setDragging] = useState(false);
-  useEffect(() => { if (!dragging) setV(value); }, [value, dragging]);
-  return (
-    <label class="slider">
-      <span class="slider-head"><span>{label}</span><span class="slider-value">{Math.round(v)}{unit}</span></span>
-      <input type="range" min={min} max={max} step={step} value={v}
-        style={{ '--at': `${((v - min) / (max - min)) * 100}%` }}
-        onPointerDown={() => setDragging(true)}
-        onInput={(e) => setV(Number(e.currentTarget.value))}
-        onChange={(e) => { setDragging(false); onCommit(Number(e.currentTarget.value)); }} />
-    </label>
-  );
-}
-
 export function AccessorySheet({ a, rooms, set, onClose }: Props) {
   const { synced } = useApp();
   const [name, setName] = useState(a.name);
   const [newRoom, setNewRoom] = useState<string | null>(null);
   const w = a.writable;
   const action = tapAction(a);
-  const shownControls = new Set(['On', 'Active', 'Brightness', 'RotationSpeed', 'TargetPosition', 'TargetTemperature', 'TargetDoorState', 'LockTargetState', 'RemoteKey', 'SecuritySystemTargetState', 'ActiveIdentifier', 'ConfiguredName']);
-  const readings = Object.entries(a.values).filter(([k]) => (!shownControls.has(k) || !w.includes(k)) && k !== 'StatusLowBattery');
+  const shownControls = new Set(['On', 'Active', 'Brightness', 'RotationSpeed', 'TargetPosition', 'TargetTemperature', 'TargetDoorState', 'LockTargetState', 'RemoteKey', 'SecuritySystemTargetState', 'ActiveIdentifier', 'ConfiguredName',
+    ...(a.type === 'AirPurifier' ? ['TargetAirPurifierState', 'LockPhysicalControls'] : [])]);
+  const air = airOf(a); // its measurements belong under the purifier's details
+  const readings = [...Object.entries(a.values), ...Object.entries(air?.values ?? {}).filter(([k]) => /Density$/.test(k))].filter(([k]) => (!shownControls.has(k) || !w.includes(k)) && k !== 'StatusLowBattery');
 
   const saveName = () => {
     const n = name.trim();
@@ -135,6 +121,7 @@ export function AccessorySheet({ a, rooms, set, onClose }: Props) {
       {w.includes('RotationSpeed') && typeof a.values.RotationSpeed === 'number' && (
         <Slider label="Speed" value={a.values.RotationSpeed} onCommit={(v) => set(a, 'RotationSpeed', v)} />
       )}
+      {a.type === 'AirPurifier' && <PurifierControls a={a} set={set} />}
       {w.includes('TargetPosition') && typeof a.values.TargetPosition === 'number' && (
         <Slider label="Position" value={a.values.TargetPosition} onCommit={(v) => set(a, 'TargetPosition', v)} />
       )}

@@ -2,6 +2,10 @@
 export interface Release { version: string; date: string; items: string[] }
 
 export const releases: Release[] = [
+  { version: '1.4.0', date: '2026-12-15', items: [
+    'An air purifier is now one tile. Touch and hold it for Auto, speed, the display light, Night Mode, child lock, air quality and filter life.',
+    'The tile shows the speed, and says so when the filter needs changing.'
+  ] },
   { version: '1.3.0', date: '2026-12-15', items: [
     'A garage door opener and the separate sensor on the same door are now one garage door, with one alert. It shows as open if either says so.',
     'A warning if the opener and the sensor disagree for 3 minutes.'

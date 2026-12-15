@@ -5,11 +5,11 @@ import { createServer } from 'vite';
 
 const memory = new Map();
 Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: (k) => memory.get(k) ?? null, setItem: (k, v) => memory.set(k, String(v)), removeItem: (k) => memory.delete(k) } });
-let vite, acc, gar, dev, pair, org, sync, chart, log;
+let vite, acc, gar, dev, pair, org, sync, chart, log, pur;
 before(async () => {
   vite = await createServer({ configFile: false, logLevel: 'error', server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', optimizeDeps: { noDiscovery: true } });
   const load = (f) => vite.ssrLoadModule(`/src/${f}.ts`);
-  acc = await load('accessory'); gar = await load('garage'); dev = await load('devices'); pair = await load('pairing'); org = await load('organizer'); sync = await load('sync'); chart = await load('chart'); log = await load('changelog');
+  acc = await load('accessory'); gar = await load('garage'); dev = await load('devices'); pair = await load('pairing'); org = await load('organizer'); sync = await load('sync'); chart = await load('chart'); log = await load('changelog'); pur = await load('purifier');
 });
 after(() => vite.close());
 
@@ -53,6 +53,24 @@ test('an opener and the sensor on the same door are one tile, open if either say
   const layout = { names: {}, rooms: { 'Garage Door': 'Garage' }, renamedRooms: {}, roomOrder: [], order: [], hidden: [], favorites: [], collapsed: [] };
   assert.equal(org.arrange(join(0, 1), layout).find((x) => x.doorSensor).room, 'Garage', 'keeps the room chosen for the sensor');
   assert.ok(org.summarize(org.arrange(join(1, 1), layout)).some((x) => x.label === 'Garage Door open'));
+});
+
+test('an air purifier and its parts are one tile', () => {
+  const unit = (d, o = {}) => [a(`${d}p`, 'AirPurifier', { name: `${d} Purifier`, device: d, writable: ['Active'], values: { Active: 1, RotationSpeed: 91, TargetAirPurifierState: 0, ...o } }),
+    a(`${d}f`, 'FilterMaintenance', { name: `${d} Purifier`, device: d, values: { FilterLifeLevel: 82, FilterChangeIndication: 0 } }), a(`${d}q`, 'AirQualitySensor', { name: `${d} Purifier Air Quality`, device: d }),
+    a(`${d}l`, 'Lightbulb', { name: `${d} Purifier Led`, device: d, writable: ['On'], values: { On: true } }), a(`${d}n`, 'Switch', { name: `${d} Purifier Night Mode`, device: d, writable: ['On'] })];
+  const list = pur.joinPurifiers([...unit('Kitchen'), a('Lamp', 'Lightbulb'), ...unit('Living')]);
+  assert.deepEqual(list.map((x) => x.id), ['Kitchenp', 'Lamp', 'Livingp']);
+  assert.deepEqual(list[0].parts.map((p) => [p.id, p.name]), [['Kitchenf', 'Kitchen Purifier'], ['Kitchenq', 'Air Quality'], ['Kitchenl', 'Display light'], ['Kitchenn', 'Night Mode']]);
+  assert.equal(acc.describe(list[0]), 'On · 91%'); assert.equal(pur.filterLife(list[0]), 82);
+  assert.deepEqual(acc.tapAction(list[0]), { characteristic: 'Active', value: 0 });
+  assert.equal(acc.describe(pur.joinPurifiers(unit('A', { TargetAirPurifierState: 1 }))[0]), 'On · Auto');
+  const due = unit('B', { Active: 0 }); due[1].values.FilterChangeIndication = 1; assert.equal(acc.describe(pur.joinPurifiers(due)[0]), 'Off · Change filter');
+  const layout = { names: {}, rooms: { Kitchenn: 'Den' }, renamedRooms: {}, roomOrder: [], order: [], hidden: [], favorites: [], collapsed: [] };
+  const shown = org.arrange(list, layout); assert.equal(shown.find((x) => x.id === 'Kitchenp').room, 'Den');
+  assert.ok(!org.summarize(shown).some((s) => s.key === 'lights'), 'the display light is not a room light');
+  assert.equal(pur.joinPurifiers(unit('C').map(({ device, ...x }) => x)).length, 5, 'never joins things that may not belong together');
+  assert.equal(pur.joinPurifiers([...unit('D'), a('second', 'AirPurifier', { device: 'D' })]).length, 6);
 });
 
 test('the app and the server join garage doors the same way', async () => {

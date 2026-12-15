@@ -2,6 +2,7 @@
 
 import { DoorState, type Accessory } from './api';
 import type { IconName } from './components/Icon';
+import { describePurifier } from './purifier';
 import { degrees } from './units';
 
 export function iconFor(a: Accessory): IconName {
@@ -16,6 +17,7 @@ export function iconFor(a: Accessory): IconName {
     case 'Thermostat': case 'TemperatureSensor': case 'HeaterCooler': return 'temp';
     case 'WindowCovering': case 'Window': return 'blinds';
     case 'ContactSensor': case 'Door': return 'door';
+    case 'AirPurifier': return 'air';
     case 'HumiditySensor': case 'LeakSensor': return 'drop';
     case 'SmokeSensor': case 'CarbonMonoxideSensor': case 'CarbonDioxideSensor': return isAlert(a) ? 'warn' : 'sensor';
     case 'SecuritySystem': return isAlert(a) ? 'warn' : 'shield';
@@ -93,6 +95,7 @@ export function describe(a: Accessory): string {
   if (detectors[a.type]) return describeDetector(a, detectors[a.type]);
   switch (a.type) {
     case 'AirQualitySensor': return airWords[Number(v.AirQuality ?? -1)] ?? NO_READING;
+    case 'AirPurifier': return describePurifier(a);
     case 'SecuritySystem': return alarmWords[Number(v.SecuritySystemCurrentState ?? -1)] ?? NO_READING;
     case 'GarageDoorOpener': return doorWords[doorState(a)] ?? 'Unknown';
     case 'LockMechanism': return v.LockCurrentState === 1 ? 'Locked' : v.LockCurrentState === 0 ? 'Unlocked' : 'Jammed';

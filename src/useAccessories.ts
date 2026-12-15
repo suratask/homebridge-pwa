@@ -33,6 +33,7 @@ export function useAccessories() {
     if (question && !(await ask(question))) return;
     // Show the change straight away, then confirm with the server.
     poll.setData((cur) => cur?.map((x) => {
+      if (x.parts?.some((p) => p.id === a.id)) return { ...x, parts: x.parts.map((p) => (p.id === a.id ? { ...p, values: { ...p.values, [characteristic]: value } } : p)) };
       if (x.id !== a.id) return x;
       const values = { ...x.values, [characteristic]: value };
       if (characteristic === 'TargetDoorState') values.CurrentDoorState = value === DoorState.OPEN ? DoorState.OPENING : DoorState.CLOSING;

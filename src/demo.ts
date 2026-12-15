@@ -1,6 +1,7 @@
 // A pretend Homebridge server, so the app can be tried without one.
 
 import { foldDevices } from './devices';
+import { joinPurifiers } from './purifier';
 import type { Pairing } from './pairing';
 import { DoorState, type Accessory, type Backend, type Bridge, type Plugin, type ServerStatus } from './api';
 
@@ -48,6 +49,12 @@ export class DemoApi implements Backend {
     { id: 'backdoor-b', name: 'Back Door', type: 'Battery', room: 'Kitchen', writable: [], device: 'backdoor', values: { BatteryLevel: 12, StatusLowBattery: 1 } },
     { id: 'smoke', name: 'Smoke Alarm', type: 'SmokeSensor', room: 'Kitchen', writable: [], values: { SmokeDetected: 0, StatusFault: 0 } },
     { id: 'air', name: 'Air Quality', type: 'AirQualitySensor', room: 'Living Room', writable: [], values: { AirQuality: 2 } },
+    { id: 'pur', name: 'Kitchen Air Purifier', type: 'AirPurifier', room: 'Kitchen', device: 'pur', writable: ['Active', 'RotationSpeed', 'TargetAirPurifierState', 'LockPhysicalControls'],
+      values: { Active: 1, CurrentAirPurifierState: 2, TargetAirPurifierState: 0, RotationSpeed: 60, LockPhysicalControls: 0 } },
+    { id: 'pur-f', name: 'Kitchen Air Purifier', type: 'FilterMaintenance', room: 'Kitchen', device: 'pur', writable: [], values: { FilterChangeIndication: 0, FilterLifeLevel: 82 } },
+    { id: 'pur-a', name: 'Kitchen Air Purifier Air Quality', type: 'AirQualitySensor', room: 'Kitchen', device: 'pur', writable: [], values: { AirQuality: 1, PM2_5Density: 4 } },
+    { id: 'pur-l', name: 'Kitchen Air Purifier Led', type: 'Lightbulb', room: 'Kitchen', device: 'pur', writable: ['On', 'Brightness'], values: { On: true, Brightness: 100 } },
+    { id: 'pur-n', name: 'Kitchen Air Purifier Night Mode', type: 'Switch', room: 'Kitchen', device: 'pur', writable: ['On'], values: { On: false } },
     { id: 'alarm', name: 'Alarm', type: 'SecuritySystem', room: 'Outside', writable: ['SecuritySystemTargetState'], values: { SecuritySystemCurrentState: 0, SecuritySystemTargetState: 0 } },
     { id: 'humid', name: 'Humidity', type: 'HumiditySensor', room: 'Bedroom', writable: [], values: { CurrentRelativeHumidity: 44 } },
     { id: 'pendant', name: 'Pendant Lights', type: 'Lightbulb', room: 'Kitchen', writable: ['On', 'Brightness'], values: { On: true, Brightness: 100 } },
@@ -75,7 +82,7 @@ export class DemoApi implements Backend {
 
   async accessories() {
     await wait(150);
-    return foldDevices(this.items.map((a) => ({ ...a, values: { ...a.values } })));
+    return joinPurifiers(foldDevices(this.items.map((a) => ({ ...a, values: { ...a.values } }))));
   }
 
   async setValue(id: string, characteristic: string, value: unknown) {

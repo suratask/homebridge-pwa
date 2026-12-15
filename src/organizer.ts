@@ -104,7 +104,7 @@ export function arrange(list: Accessory[], l: Layout): Arranged[] {
     .map((a) => ({
       ...a,
       name: l.names[a.id] || a.name,
-      room: l.rooms[a.id] || l.rooms[a.doorSensor?.id ?? ''] || l.renamedRooms[a.room] || a.room,
+      room: l.rooms[a.id] || l.rooms[a.doorSensor?.id ?? ''] || a.parts?.map((p) => l.rooms[p.id]).find(Boolean) || l.renamedRooms[a.room] || a.room,
       originalName: a.name,
       originalRoom: a.room,
       hidden: l.hidden.includes(a.id),
