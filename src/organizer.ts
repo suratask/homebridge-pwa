@@ -3,7 +3,7 @@
 
 import { useEffect, useState } from 'preact/hooks';
 import { DoorState, type Accessory } from './api';
-import { isOn } from './accessory';
+import { describe, isAlert, isOn } from './accessory';
 
 export type Category = 'lights' | 'power' | 'climate' | 'security' | 'sensors' | 'media' | 'other';
 
@@ -26,7 +26,7 @@ export function categoryOf(type: string): Category {
     case 'LockMechanism': case 'GarageDoorOpener': case 'Door': case 'Window': case 'WindowCovering':
     case 'SecuritySystem': return 'security';
     case 'MotionSensor': case 'OccupancySensor': case 'ContactSensor': case 'HumiditySensor': case 'LightSensor':
-    case 'LeakSensor': case 'SmokeSensor': case 'CarbonMonoxideSensor': case 'AirQualitySensor': return 'sensors';
+    case 'LeakSensor': case 'SmokeSensor': case 'CarbonMonoxideSensor': case 'CarbonDioxideSensor': case 'AirQualitySensor': return 'sensors';
     case 'Television': case 'Speaker': case 'SmartSpeaker': case 'TelevisionSpeaker': return 'media';
     default: return 'other';
   }
@@ -156,12 +156,16 @@ export const toggle = (listKey: 'hidden' | 'favorites' | 'collapsed', id: string
 
 // ---- Summary chips ("3 lights on", "Front Door unlocked") ----
 
-export interface Summary { key: string; label: string; tone: 'normal' | 'warn' | 'info'; filter: (a: Arranged) => boolean; category?: Category }
+export interface Summary { key: string; label: string; tone: 'normal' | 'warn' | 'info' | 'alert'; filter: (a: Arranged) => boolean; category?: Category }
 
 export function summarize(list: Arranged[]): Summary[] {
   const out: Summary[] = [];
   const shown = list.filter((a) => !a.hidden);
   const fmtTemp = (c: number) => (navigator.language === 'en-US' ? `${Math.round(c * 9 / 5 + 32)}°` : `${c.toFixed(1)}°`);
+
+  const alerts = shown.filter(isAlert);
+  if (alerts.length) out.push({ key: 'alerts', label: alerts.length === 1 ? `${alerts[0].name}: ${describe(alerts[0])}` : `${alerts.length} alerts`,
+    tone: 'alert', filter: (a) => alerts.some((d) => d.id === a.id) });
 
   const temps = shown.map((a) => a.values.CurrentTemperature).filter((v): v is number => typeof v === 'number');
   if (temps.length) out.push({ key: 'climate', label: `Inside ${fmtTemp(temps.reduce((s, v) => s + v, 0) / temps.length)}`, tone: 'info',

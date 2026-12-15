@@ -1,5 +1,5 @@
 import { useRef } from 'preact/hooks';
-import { describe, iconFor, isOn, tapAction } from '../accessory';
+import { describe, iconFor, isAlert, isOn, tapAction } from '../accessory';
 import type { Arranged } from '../organizer';
 import { Icon } from './Icon';
 
@@ -57,7 +57,7 @@ export function Tile({ a, onTap, onOpen, compact, showRoom = true, editing, drag
 
   const status = `${describe(a)}${a.battery?.low ? ' · Low battery' : ''}`;
   return (
-    <div class={`tile${on ? ' on' : ''}${compact ? ' compact' : ''}${editing ? ' editing' : ''}${dragging ? ' dragging' : ''}${a.hidden ? ' is-hidden' : ''}`} data-id={a.id}>
+    <div class={`tile${on ? ' on' : ''}${isAlert(a) ? ' alert' : ''}${compact ? ' compact' : ''}${editing ? ' editing' : ''}${dragging ? ' dragging' : ''}${a.hidden ? ' is-hidden' : ''}`} data-id={a.id}>
       <button class="tile-main" {...press}
         aria-label={`${a.name}, ${status}${editing ? ', edit' : ''}`}
         aria-pressed={!editing && action ? on : undefined}

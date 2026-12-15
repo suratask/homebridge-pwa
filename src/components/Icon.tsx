@@ -26,6 +26,7 @@ const paths = {
   x: 'M6 6l12 12M18 6L6 18',
   blinds: 'M4 4h16M5 4v12M19 4v12M5 8h14M5 12h14M5 16h14M12 16v4',
   door: 'M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17M4 21h16M14 12h.01',
+  shield: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z',
   camera: 'M3 7h12v10H3zM15 11l6-3v8l-6-3',
   battery: 'M3 8h15v8H3zM21 11v2M6 11v2',
   drop: 'M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z',

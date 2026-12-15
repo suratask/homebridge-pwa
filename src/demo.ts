@@ -31,6 +31,9 @@ export class DemoApi implements Backend {
       values: { CurrentPosition: 100, TargetPosition: 100, PositionState: 2 } },
     { id: 'backdoor', name: 'Back Door', type: 'ContactSensor', room: 'Kitchen', writable: [], device: 'backdoor', values: { ContactSensorState: 0, StatusLowBattery: 0 } },
     { id: 'backdoor-b', name: 'Back Door', type: 'Battery', room: 'Kitchen', writable: [], device: 'backdoor', values: { BatteryLevel: 12, StatusLowBattery: 1 } },
+    { id: 'smoke', name: 'Smoke Alarm', type: 'SmokeSensor', room: 'Kitchen', writable: [], values: { SmokeDetected: 0, StatusFault: 0 } },
+    { id: 'air', name: 'Air Quality', type: 'AirQualitySensor', room: 'Living Room', writable: [], values: { AirQuality: 2 } },
+    { id: 'alarm', name: 'Alarm', type: 'SecuritySystem', room: 'Outside', writable: [], values: { SecuritySystemCurrentState: 0, SecuritySystemTargetState: 0 } },
     { id: 'humid', name: 'Humidity', type: 'HumiditySensor', room: 'Bedroom', writable: [], values: { CurrentRelativeHumidity: 44 } },
     { id: 'pendant', name: 'Pendant Lights', type: 'Lightbulb', room: 'Kitchen', writable: ['On', 'Brightness'], values: { On: true, Brightness: 100 } },
     { id: 'kettle', name: 'Kettle', type: 'Outlet', room: 'Kitchen', writable: ['On'], values: { On: false } }

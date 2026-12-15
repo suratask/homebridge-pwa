@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import { batteryText, describe, iconFor, isOn, tapAction } from '../accessory';
+import { airWords, alarmWords, batteryText, describe, iconFor, isAlert, isOn, tapAction } from '../accessory';
 import { toggle, updateLayout, type Arranged } from '../organizer';
 import { Icon } from './Icon';
 import { Sheet } from './Sheet';
@@ -29,6 +29,9 @@ function formatValue(key: string, v: unknown): string {
   if (typeof v === 'number' && /Temperature/.test(key)) return showTemp(v);
   if (typeof v === 'number' && /Humidity|Brightness|Battery|Position|RotationSpeed|Saturation/.test(key)) return `${Math.round(v)}%`;
   if (v === null || v === undefined) return '–';
+  if (/Detected$|^Status(Fault|Tampered)$/.test(key)) return Number(v) ? 'Yes' : 'No';
+  if (key === 'AirQuality') return airWords[Number(v)] ?? String(v);
+  if (/^SecuritySystem(Current|Target)State$/.test(key)) return alarmWords[Number(v)] ?? String(v);
   return String(v);
 }
 
@@ -95,7 +98,7 @@ export function AccessorySheet({ a, rooms, set, onClose }: Props) {
   return (
     <Sheet title={a.name} onClose={onClose}>
       <div class="acc-head">
-        <span class={`acc-icon${isOn(a) ? (a.type === 'GarageDoorOpener' ? ' warm' : ' lit') : ''}`}><Icon name={iconFor(a)} size={26} /></span>
+        <span class={`acc-icon${isAlert(a) ? ' alert' : isOn(a) ? (a.type === 'GarageDoorOpener' ? ' warm' : ' lit') : ''}`}><Icon name={iconFor(a)} size={26} /></span>
         <div class="grow min0">
           <div class="muted small">{a.room}</div>
           <div class="acc-status" aria-live="polite">{describe(a)}</div>

@@ -15,11 +15,40 @@ export function iconFor(a: Accessory): IconName {
     case 'Thermostat': case 'TemperatureSensor': case 'HeaterCooler': return 'temp';
     case 'WindowCovering': case 'Window': return 'blinds';
     case 'ContactSensor': case 'Door': return 'door';
-    case 'HumiditySensor': return 'drop';
+    case 'HumiditySensor': case 'LeakSensor': return 'drop';
+    case 'SmokeSensor': case 'CarbonMonoxideSensor': case 'CarbonDioxideSensor': return isAlert(a) ? 'warn' : 'sensor';
+    case 'SecuritySystem': return isAlert(a) ? 'warn' : 'shield';
     case 'Battery': case 'BatteryService': return 'battery';
     case 'CameraOperatingMode': return 'camera';
     default: return 'sensor';
   }
+}
+
+/** Sensors that warn of danger: the characteristic to read, and what to say when it is 1. */
+const detectors: Record<string, [characteristic: string, alert: string]> = {
+  SmokeSensor: ['SmokeDetected', 'Smoke detected'],
+  CarbonMonoxideSensor: ['CarbonMonoxideDetected', 'CO detected'],
+  CarbonDioxideSensor: ['CarbonDioxideDetected', 'High CO₂'],
+  LeakSensor: ['LeakDetected', 'Leak detected']
+};
+export const airWords = ['Unknown', 'Excellent', 'Good', 'Fair', 'Inferior', 'Poor'];
+export const alarmWords = ['Armed · Home', 'Armed · Away', 'Armed · Night', 'Off', 'Alarm triggered'];
+const NO_READING = 'No reading';
+
+/** Danger that needs attention now: shown in red. */
+export function isAlert(a: Accessory): boolean {
+  const d = detectors[a.type];
+  if (d) return Number(a.values[d[0]] ?? 0) === 1;
+  return a.type === 'SecuritySystem' && a.values.SecuritySystemCurrentState === 4;
+}
+
+/** Says "Clear" only when the sensor really reports it, never because a value is missing. */
+function describeDetector(a: Accessory, [characteristic, alert]: [string, string]): string {
+  const v = a.values;
+  if (isAlert(a)) return alert;
+  if (v.StatusFault === 1) return 'Fault';
+  if (v.StatusActive === false || v.StatusActive === 0) return 'Not active';
+  return v[characteristic] === 0 || v[characteristic] === false ? 'Clear' : NO_READING;
 }
 
 const doorWords = ['Open', 'Closed', 'Opening', 'Closing', 'Stopped'];
@@ -31,7 +60,10 @@ export function doorState(a: Accessory): number {
 
 export function describe(a: Accessory): string {
   const v = a.values;
+  if (detectors[a.type]) return describeDetector(a, detectors[a.type]);
   switch (a.type) {
+    case 'AirQualitySensor': return airWords[Number(v.AirQuality ?? -1)] ?? NO_READING;
+    case 'SecuritySystem': return alarmWords[Number(v.SecuritySystemCurrentState ?? -1)] ?? NO_READING;
     case 'GarageDoorOpener': return doorWords[doorState(a)] ?? 'Unknown';
     case 'LockMechanism': return v.LockCurrentState === 1 ? 'Locked' : v.LockCurrentState === 0 ? 'Unlocked' : 'Jammed';
     case 'MotionSensor': return v.MotionDetected ? 'Motion' : 'Clear';
@@ -74,6 +106,7 @@ export function isOn(a: Accessory): boolean {
     case 'GarageDoorOpener': return doorState(a) !== DoorState.CLOSED;
     case 'LockMechanism': return v.LockCurrentState === 1;
     case 'MotionSensor': return !!v.MotionDetected;
+    case 'SecuritySystem': return [0, 1, 2].includes(Number(v.SecuritySystemCurrentState ?? -1));
     case 'ContactSensor': return v.ContactSensorState === 1;
     case 'WindowCovering': case 'Window': case 'Door': return Number(v.CurrentPosition ?? 0) > 0;
     case 'Thermostat': return Number(v.CurrentHeatingCoolingState ?? 0) > 0;
