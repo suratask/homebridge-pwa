@@ -24,7 +24,13 @@ export class DemoApi implements Backend {
     { id: 'tv', name: 'TV', type: 'Switch', room: 'Living Room', writable: ['On'], values: { On: false } },
     { id: 'thermo', name: 'Thermostat', type: 'Thermostat', room: 'Living Room', writable: ['TargetTemperature'],
       values: { CurrentTemperature: 20.5, TargetTemperature: 21, CurrentHeatingCoolingState: 1 } },
-    { id: 'fan', name: 'Ceiling Fan', type: 'Fan', room: 'Bedroom', writable: ['On'], values: { On: false } },
+    { id: 'fan', name: 'Ceiling Fan', type: 'Fan', room: 'Bedroom', writable: ['On', 'RotationSpeed'], values: { On: false, RotationSpeed: 40 } },
+    { id: 'bedlamp', name: 'Bedside Lamp', type: 'Lightbulb', room: 'Bedroom', writable: ['On', 'Brightness'], values: { On: false, Brightness: 30 } },
+    { id: 'blinds', name: 'Blinds', type: 'WindowCovering', room: 'Living Room', writable: ['TargetPosition'],
+      values: { CurrentPosition: 100, TargetPosition: 100, PositionState: 2 } },
+    { id: 'backdoor', name: 'Back Door', type: 'ContactSensor', room: 'Kitchen', writable: [], values: { ContactSensorState: 0, StatusLowBattery: 0 } },
+    { id: 'humid', name: 'Humidity', type: 'HumiditySensor', room: 'Bedroom', writable: [], values: { CurrentRelativeHumidity: 44 } },
+    { id: 'pendant', name: 'Pendant Lights', type: 'Lightbulb', room: 'Kitchen', writable: ['On', 'Brightness'], values: { On: true, Brightness: 100 } },
     { id: 'kettle', name: 'Kettle', type: 'Outlet', room: 'Kitchen', writable: ['On'], values: { On: false } }
   ];
 
@@ -58,6 +64,8 @@ export class DemoApi implements Backend {
     if (!a) throw new Error('Accessory not found');
     a.values[characteristic] = value;
     if (a.type === 'LockMechanism' || characteristic === 'LockTargetState') a.values.LockCurrentState = value;
+    if (characteristic === 'TargetPosition') a.values.CurrentPosition = value;
+    if (characteristic === 'Brightness' || characteristic === 'RotationSpeed') a.values.On = true;
     if (characteristic === 'TargetDoorState') this.moveDoor(a, value as number);
     this.log('ratgdo', 'info', `${a.name}: ${characteristic} → ${String(value)}`);
   }

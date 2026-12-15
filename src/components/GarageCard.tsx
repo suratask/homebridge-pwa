@@ -53,7 +53,7 @@ export function GarageCard({ door, light, set }: Props) {
         <span class={`garage-badge ${closed ? 'ok' : 'warn'}`}><Icon name="garage" size={22} /></span>
         <div class="grow">
           <h2 class="garage-name">{door.name}</h2>
-          <div class="muted small">{door.room}{light ? ` · Light ${lightOn ? 'on' : 'off'}` : ''}{canLock ? ` · ${locked ? 'Remotes locked' : 'Remotes on'}` : ''}</div>
+          <div class="muted small">{door.room}{light ? ` · Light ${lightOn ? 'on' : 'off'}` : ''}{canLock && locked ? ' · Remotes locked' : ''}</div>
         </div>
       </div>
 

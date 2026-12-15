@@ -3,8 +3,10 @@
 An installable web app for your iPhone (or any phone) that manages your Homebridge server: accessories, plugins, logs and server status, with a dedicated control card for garage doors. It talks to the Homebridge UI (Config UI X) that already ships with Homebridge, so you don't need to change anything on the Homebridge side.
 
 **Screens**
-- **Home:** server CPU, memory and uptime, favorite accessories, Restart / Sign out, and a control card for each garage door if you have one (open/close, light, remote lock, obstruction warning, how long it has been open).
-- **Accessories:** every accessory, with search, room filters (from your Homebridge UI room layout), tap to switch, and a star to add favorites.
+- **Home:** status summary, server CPU, memory and uptime, favorite accessories (in your order and with your names), Restart / Sign out, and a control card for each garage door if you have one (open/close, light, remote lock, obstruction warning, how long it has been open).
+- **Accessories:** every accessory grouped by **room** or by **type** (Lights, Power, Climate, Doors & Locks, Sensors, Media), with collapsible sections, search, and a status summary ("3 lights on", "Front Door unlocked", "Inside 70°") that filters when tapped. Tap a tile to switch it.
+  - **Long-press** (or right-click) a tile for full controls: brightness, fan speed, blinds position, thermostat target, lock, plus every reading.
+  - **Edit** to organize: rename accessories, move them to other rooms (or new ones), hide the ones you never use, add favorites, drag tiles into order (arrow keys work on the grip too), and rename or reorder rooms. Your arrangement is saved on each device.
 - **Plugins:** installed plugins, one-tap updates with live output, and a search for new plugins.
 - **Logs:** live log stream with Garage / Warnings / Errors filters, search, pause, and share.
 - **Demo mode:** "Try the demo" on the sign-in screen runs the whole app on sample data.
@@ -114,6 +116,7 @@ Vite serves the app with hot reload and passes `/api` and `/socket.io` to your H
 | `src/api.ts` | Homebridge UI API client: sign-in (including two-factor), status, accessories, plugins, restart, live logs over socket.io |
 | `src/demo.ts` | Pretend server for demo mode |
 | `src/accessory.ts` | How each accessory type is described, shown and switched |
+| `src/organizer.ts` | Rooms, types, custom names, order, hidden items, favorites and the status summary |
 | `src/useAccessories.ts` | Polling, faster while a door moves, with changes shown instantly |
 | `src/screens/*` | Home, Accessories, Plugins, Logs, sign-in |
 | `server/server.mjs` | Dependency-free static server with an API and WebSocket proxy |

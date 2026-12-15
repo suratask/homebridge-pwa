@@ -13,6 +13,9 @@ export function iconFor(a: Accessory): IconName {
     case 'Outlet': case 'Switch': return 'plug';
     case 'MotionSensor': case 'OccupancySensor': return 'motion';
     case 'Thermostat': case 'TemperatureSensor': case 'HeaterCooler': return 'temp';
+    case 'WindowCovering': case 'Window': return 'blinds';
+    case 'ContactSensor': case 'Door': return 'door';
+    case 'HumiditySensor': return 'drop';
     default: return 'sensor';
   }
 }
@@ -34,6 +37,10 @@ export function describe(a: Accessory): string {
     case 'ContactSensor': return v.ContactSensorState ? 'Open' : 'Closed';
     case 'TemperatureSensor': return `${formatTemp(v.CurrentTemperature)}`;
     case 'HumiditySensor': return `${Math.round(Number(v.CurrentRelativeHumidity ?? 0))}%`;
+    case 'WindowCovering': case 'Window': case 'Door': {
+      const p = Number(v.CurrentPosition ?? 0);
+      return p <= 0 ? 'Closed' : p >= 100 ? 'Open' : `${Math.round(p)}% open`;
+    }
     case 'Thermostat': {
       const mode = ['Off', 'Heating', 'Cooling'][Number(v.CurrentHeatingCoolingState ?? 0)] ?? 'Auto';
       return `${mode} · ${formatTemp(v.TargetTemperature)}`;
@@ -54,6 +61,8 @@ export function isOn(a: Accessory): boolean {
     case 'GarageDoorOpener': return doorState(a) !== DoorState.CLOSED;
     case 'LockMechanism': return v.LockCurrentState === 1;
     case 'MotionSensor': return !!v.MotionDetected;
+    case 'ContactSensor': return v.ContactSensorState === 1;
+    case 'WindowCovering': case 'Window': case 'Door': return Number(v.CurrentPosition ?? 0) > 0;
     case 'Thermostat': return Number(v.CurrentHeatingCoolingState ?? 0) > 0;
     default: return v.On === true || v.On === 1 || v.Active === 1;
   }
@@ -69,6 +78,9 @@ export function tapAction(a: Accessory): { characteristic: string; value: unknow
   }
   if (a.type === 'LockMechanism' && w.includes('LockTargetState')) {
     return { characteristic: 'LockTargetState', value: a.values.LockTargetState === 1 ? 0 : 1 };
+  }
+  if (a.type === 'WindowCovering' && w.includes('TargetPosition')) {
+    return { characteristic: 'TargetPosition', value: isOn(a) ? 0 : 100 };
   }
   if (w.includes('On')) return { characteristic: 'On', value: !isOn(a) };
   if (w.includes('Active')) return { characteristic: 'Active', value: isOn(a) ? 0 : 1 };

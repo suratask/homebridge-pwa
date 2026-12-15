@@ -1,16 +1,18 @@
 import { useState } from 'preact/hooks';
-import type { Accessory } from '../api';
 import { formatUptime, tapAction } from '../accessory';
 import { useApp } from '../context';
-import { usePoll, useStored } from '../hooks';
+import { usePoll } from '../hooks';
+import { arrange, roomsOf, summarize, useLayout, type Arranged } from '../organizer';
 import { useAccessories } from '../useAccessories';
 import { GarageCard } from '../components/GarageCard';
 import { Tile } from '../components/Tile';
 import { Icon } from '../components/Icon';
 import { Sheet } from '../components/Sheet';
+import { SummaryChips } from '../components/Summary';
+import { AccessorySheet } from '../components/AccessorySheet';
 
 /** Finds the light that belongs to a garage door: same room, with "light" or "garage" in its name. */
-function lightFor(door: Accessory, list: Accessory[]) {
+function lightFor(door: Arranged, list: Arranged[]) {
   return list.find((a) => a.type === 'Lightbulb' && a.room === door.room && /light|garage/i.test(a.name));
 }
 
@@ -18,15 +20,19 @@ export function Home() {
   const { api, fail, toast, signOut } = useApp();
   const status = usePoll(() => api.status(), 10000, fail);
   const { list, set, tap } = useAccessories();
-  const [favorites] = useStored<string[]>('hb.favorites', []);
+  const layout = useLayout();
+  const [openId, setOpenId] = useState<string | null>(null);
   const [menu, setMenu] = useState(false);
   const [confirmRestart, setConfirmRestart] = useState(false);
 
   const s = status.data;
-  const doors = list?.filter((a) => a.type === 'GarageDoorOpener') ?? [];
-  const favs = favorites.length
-    ? (list ?? []).filter((a) => favorites.includes(a.id))
-    : (list ?? []).filter((a) => a.type !== 'GarageDoorOpener' && tapAction(a)).slice(0, 3);
+  const all = arrange(list ?? [], layout);
+  const doors = all.filter((a) => a.type === 'GarageDoorOpener' && !a.hidden);
+  // Favorites in the order they were starred; until there are any, suggest a few switchable ones.
+  const favs = layout.favorites.length
+    ? layout.favorites.map((id) => all.find((a) => a.id === id)).filter((a): a is Arranged => !!a && !a.hidden)
+    : all.filter((a) => a.type !== 'GarageDoorOpener' && !a.hidden && tapAction(a)).slice(0, 3);
+  const open = all.find((a) => a.id === openId);
 
   const restart = async () => {
     setMenu(false);
@@ -53,7 +59,8 @@ export function Home() {
       </header>
 
       {list === undefined && <div class="card skeleton" style={{ height: '120px' }} />}
-      {doors.map((d) => <GarageCard key={d.id} door={d} light={lightFor(d, list!)} set={set} />)}
+      <SummaryChips items={summarize(all)} />
+      {doors.map((d) => <GarageCard key={d.id} door={d} light={lightFor(d, all)} set={set} />)}
 
       <div class="stats">
         <div class="card stat">
@@ -76,14 +83,16 @@ export function Home() {
       {favs.length > 0 && (
         <section>
           <div class="section-head">
-            <h2>Favorites</h2>
+            <h2>{layout.favorites.length ? 'Favorites' : 'Suggested'}</h2>
             <a href="#/accessories">See all</a>
           </div>
           <div class="grid three">
-            {favs.map((a) => <Tile key={a.id} a={a} onTap={tap} compact />)}
+            {favs.map((a) => <Tile key={a.id} a={a} onTap={tap} onOpen={(x) => setOpenId(x.id)} compact />)}
           </div>
         </section>
       )}
+
+      {open && <AccessorySheet a={open} rooms={roomsOf(all, layout)} set={set} onClose={() => setOpenId(null)} />}
 
       {menu && (
         <Sheet title="Server" onClose={() => { setMenu(false); setConfirmRestart(false); }}>

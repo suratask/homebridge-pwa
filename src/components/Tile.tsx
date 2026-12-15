@@ -1,38 +1,83 @@
-import type { Accessory } from '../api';
+import { useRef } from 'preact/hooks';
 import { describe, iconFor, isOn, tapAction } from '../accessory';
+import type { Arranged } from '../organizer';
 import { Icon } from './Icon';
 
 interface Props {
-  a: Accessory;
-  onTap: (a: Accessory) => void;
+  a: Arranged;
+  onTap: (a: Arranged) => void;
+  /** Opens the details sheet: long-press or right-click, or any tap while editing. */
+  onOpen?: (a: Arranged) => void;
   compact?: boolean;
-  starred?: boolean;
-  onStar?: (a: Accessory) => void;
+  showRoom?: boolean;
+  editing?: boolean;
+  dragging?: boolean;
+  onHandleDown?: (e: PointerEvent, a: Arranged) => void;
+  /** Arrow keys on the handle move the tile earlier (-1) or later (1). */
+  onMove?: (a: Arranged, dir: -1 | 1) => void;
 }
 
-export function Tile({ a, onTap, compact, starred, onStar }: Props) {
+const LONG_PRESS_MS = 450;
+
+export function Tile({ a, onTap, onOpen, compact, showRoom = true, editing, dragging, onHandleDown, onMove }: Props) {
   const on = isOn(a);
   const action = tapAction(a);
-  const warm = a.type === 'GarageDoorOpener';
-  const body = (
-    <>
-      <span class={`tile-icon${on ? (warm ? ' warm' : ' lit') : ''}`}><Icon name={iconFor(a)} size={18} /></span>
-      <span class="tile-text">
-        <span class="tile-name">{a.name}</span>
-        <span class="tile-status">{describe(a)}</span>
-      </span>
-    </>
-  );
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const fired = useRef(false);
+  const origin = useRef({ x: 0, y: 0 });
+
+  const cancel = () => clearTimeout(timer.current);
+  const press = {
+    onPointerDown: (e: PointerEvent) => {
+      if (!onOpen || editing) return;
+      fired.current = false;
+      origin.current = { x: e.clientX, y: e.clientY };
+      timer.current = setTimeout(() => { fired.current = true; onOpen(a); }, LONG_PRESS_MS);
+    },
+    onPointerMove: (e: PointerEvent) => {
+      if (Math.hypot(e.clientX - origin.current.x, e.clientY - origin.current.y) > 10) cancel();
+    },
+    onPointerUp: cancel,
+    onPointerCancel: cancel,
+    onPointerLeave: cancel,
+    // Android and desktop send contextmenu for a long-press or right-click; the click after it is ignored.
+    onContextMenu: (e: Event) => {
+      if (!onOpen) return;
+      e.preventDefault();
+      cancel();
+      if (!fired.current) { fired.current = true; onOpen(a); }
+    },
+    onClick: (e: Event) => {
+      if (fired.current) { e.preventDefault(); fired.current = false; return; }
+      if (editing && onOpen) onOpen(a);
+      else if (action) onTap(a);
+      else onOpen?.(a);
+    }
+  };
+
+  const status = describe(a);
   return (
-    <div class={`tile${on ? ' on' : ''}${compact ? ' compact' : ''}`}>
-      {action
-        ? <button class="tile-main" onClick={() => onTap(a)} aria-label={`${a.name}, ${describe(a)}`} aria-pressed={on}>{body}</button>
-        : <div class="tile-main">{body}</div>}
-      {!compact && <span class="tile-room">{a.room}</span>}
-      {onStar && (
-        <button class={`tile-star${starred ? ' starred' : ''}`} onClick={() => onStar(a)}
-          aria-label={starred ? `Remove ${a.name} from favorites` : `Add ${a.name} to favorites`} aria-pressed={starred}>
-          <Icon name="star" size={14} filled={starred} />
+    <div class={`tile${on ? ' on' : ''}${compact ? ' compact' : ''}${editing ? ' editing' : ''}${dragging ? ' dragging' : ''}${a.hidden ? ' is-hidden' : ''}`} data-id={a.id}>
+      <button class="tile-main" {...press}
+        aria-label={`${a.name}, ${status}${editing ? ', edit' : ''}`}
+        aria-pressed={!editing && action ? on : undefined}
+        aria-haspopup={editing || !action ? 'dialog' : undefined}>
+        <span class={`tile-icon${on ? (a.type === 'GarageDoorOpener' ? ' warm' : ' lit') : ''}`}><Icon name={iconFor(a)} size={compact ? 16 : 18} /></span>
+        <span class="tile-text">
+          <span class="tile-name">{a.name}</span>
+          <span class="tile-status">{a.hidden ? 'Hidden' : status}</span>
+        </span>
+      </button>
+      {!compact && showRoom && !editing && <span class="tile-room">{a.room}</span>}
+      {a.favorite && !compact && !editing && <span class="tile-fav" aria-label="Favorite"><Icon name="star" size={12} filled /></span>}
+      {editing && onHandleDown && (
+        <button class="tile-handle" aria-label={`Drag to reorder ${a.name}`}
+          onPointerDown={(e) => onHandleDown(e, a)} onClick={(e) => e.preventDefault()}
+          onKeyDown={(e) => {
+            const dir = e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : 0;
+            if (dir && onMove) { e.preventDefault(); onMove(a, dir); }
+          }}>
+          <Icon name="grip" size={18} />
         </button>
       )}
     </div>
