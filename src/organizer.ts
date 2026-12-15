@@ -3,7 +3,7 @@
 
 import { useEffect, useState } from 'preact/hooks';
 import { DoorState, type Accessory } from './api';
-import { describe, isAlert, isOn } from './accessory';
+import { describe, doorState, isAlert, isOn } from './accessory';
 import { degrees } from './units';
 
 export type Category = 'lights' | 'power' | 'climate' | 'security' | 'sensors' | 'media' | 'other';
@@ -104,7 +104,7 @@ export function arrange(list: Accessory[], l: Layout): Arranged[] {
     .map((a) => ({
       ...a,
       name: l.names[a.id] || a.name,
-      room: l.rooms[a.id] || l.renamedRooms[a.room] || a.room,
+      room: l.rooms[a.id] || l.rooms[a.doorSensor?.id ?? ''] || l.renamedRooms[a.room] || a.room,
       originalName: a.name,
       originalRoom: a.room,
       hidden: l.hidden.includes(a.id),
@@ -181,7 +181,7 @@ export function summarize(list: Arranged[]): Summary[] {
   if (temps.length) out.push({ key: 'climate', label: `Inside ${degrees(temps.reduce((s, v) => s + v, 0) / temps.length)}`, tone: 'info',
     filter: (a) => a.category === 'climate', category: 'climate' });
 
-  const openDoors = shown.filter((a) => a.type === 'GarageDoorOpener' && a.values.CurrentDoorState !== DoorState.CLOSED);
+  const openDoors = shown.filter((a) => a.type === 'GarageDoorOpener' && doorState(a) !== DoorState.CLOSED);
   if (openDoors.length) out.push({ key: 'garage', label: openDoors.length === 1 ? `${openDoors[0].name} open` : `${openDoors.length} garage doors open`,
     tone: 'warn', filter: (a) => openDoors.some((d) => d.id === a.id) });
 

@@ -52,6 +52,42 @@ test('a garage left open is reported once per phone, at the time each one chose'
   assert.deepEqual(w.watcher.events.map((e) => e.text), ['Opened', 'Closed', 'Opened']);
 });
 
+/** A garage with an opener and a sensor, each on its own bridge. */
+function pair() {
+  const w = { now: 1_800_000_000_000, opener: 1, sensor: 0, down: false, sent: [] };
+  const all = { a: { key: 'a/o', query: '1', kind: 'garage', name: 'Garage Door Opener' }, b: { key: 'b/s', query: '1', kind: 'garageSensor', name: 'Garage Door' } };
+  const value = (id) => (id === 'a' ? w.opener : w.sensor);
+  w.watcher = new Watcher({ configFile: '', store: new Store(dir()), now: () => w.now, notify: (wants, p) => { if (wants({ garage: true, garageMinutes: 10 }, 'a')) w.sent.push(`${p.title}. ${p.body}`); },
+    hap: { loadBridges: () => [{ id: 'main', name: 'H', port: 0, main: true }, { id: 'a', name: 'A', port: 1 }, { id: 'b', name: 'B', port: 2 }], isListening: async (p) => !(p === 1 && w.down),
+      readSensors: async (b) => (all[b.id] ? [{ ...all[b.id], value: value(b.id) }] : []), readValues: async (b) => new Map(value(b.id) === null ? [] : [['1', value(b.id)]]) } });
+  w.after = async (ms) => { w.now += ms; await w.watcher.tick(); };
+  w.said = () => w.watcher.events.map((e) => `${e.name}: ${e.text}`);
+  return w;
+}
+
+test('a garage with an opener and a sensor gives one alert and one line per change', async () => {
+  const w = pair(); await w.after(0);
+  w.sensor = 1; await w.after(15_000); w.opener = 2; await w.after(15_000); w.opener = 0; await w.after(15_000);
+  await w.after(10 * MIN); await w.after(10 * MIN);
+  assert.equal(w.sent.length, 1); assert.match(w.sent[0], /^Garage Door is still open/);
+  w.opener = 3; await w.after(15_000); w.sensor = 0; await w.after(15_000); w.opener = 1; await w.after(15_000); await w.after(11 * MIN);
+  assert.equal(w.sent.length, 1); assert.deepEqual(w.said(), ['Garage Door: Opened', 'Garage Door: Closed']);
+});
+
+test('an opener and a sensor that keep disagreeing are reported once', async () => {
+  const w = pair(); await w.after(0); w.sensor = 1; await w.after(15_000); await w.after(2 * MIN); assert.deepEqual(w.sent, []);
+  await w.after(MIN); await w.after(MIN); assert.deepEqual(w.sent, ['Check Garage Door. Its sensor says open, but the opener says closed.']);
+  w.sensor = 0; await w.after(15_000); w.opener = 0; await w.after(15_000); await w.after(3 * MIN); assert.equal(w.sent.length, 2); assert.match(w.sent[1], /sensor says closed, but the opener says open/);
+});
+
+test('the sensor still counts when the opener is missing, also before it was ever found', async () => {
+  const w = pair(); w.down = true; w.sensor = 1; await w.after(0); await w.after(9 * MIN);
+  w.down = false; w.opener = 0; await w.after(15_000); await w.after(MIN);
+  assert.equal(w.sent.filter((x) => /still open/.test(x)).length, 1, 'joining does not start the time again'); await w.after(11 * MIN);
+  assert.equal(w.sent.filter((x) => /still open/.test(x)).length, 1);
+  w.opener = null; w.down = true; w.sensor = 0; await w.after(15_000); assert.equal(w.watcher.garages.size, 0);
+});
+
 test('a low battery is reported when it happens, not at every start', async () => {
   const w = setup();
   w.values['2.12'] = 1;

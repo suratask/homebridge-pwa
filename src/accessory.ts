@@ -54,10 +54,16 @@ function describeDetector(a: Accessory, [characteristic, alert]: [string, string
 
 const doorWords = ['Open', 'Closed', 'Opening', 'Closing', 'Stopped'];
 
+/** If a separate door sensor says "open", the door is never shown as closed. */
 export function doorState(a: Accessory): number {
   const v = a.values.CurrentDoorState;
-  return typeof v === 'number' ? v : DoorState.CLOSED;
+  const state = typeof v === 'number' ? v : DoorState.CLOSED;
+  return state === DoorState.CLOSED && a.doorSensor?.open ? DoorState.OPEN : state;
 }
+
+/** What to say when the opener and the door sensor have disagreed for a while, or null. */
+export const doorWarning = (a: Accessory) => (!a.doorSensor?.disagrees ? null
+  : a.doorSensor.open ? 'The sensor says open, but the opener says closed. Check the door.' : 'The sensor says closed, but the opener says it isn\'t. Check the door.');
 
 /** Garage doors, including ones that only have a door sensor. */
 export const isOpenGarage = (a: Accessory) => (a.type === 'GarageDoorOpener' ? doorState(a) !== DoorState.CLOSED

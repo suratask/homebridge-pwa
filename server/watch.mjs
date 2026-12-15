@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { Trends } from './trends.mjs';
+import { doorsIn } from './garage.mjs';
 import { isListening, loadBridges, readSensors, readValues } from './hap.mjs';
 
 const EVERY = 15_000;
@@ -11,6 +12,7 @@ const KEEP_DAYS = 30;
 const KEEP_EVENTS = 5000;
 
 const isOpen = (kind, v) => (kind === 'garage' ? Number(v) !== 1 : Number(v) === 1);
+const DISAGREE_AFTER = 3 * 60_000; // an opener that is asked once a minute may be behind its door sensor
 const garageWords = ['Open', 'Closed', 'Opening', 'Closing', 'Stopped'];
 const alarmWords = ['Armed · Home', 'Armed · Away', 'Armed · Night', 'Off', 'Alarm triggered'];
 
@@ -37,6 +39,7 @@ export class Watcher {
     Object.assign(this, { configFile, store, notify, hap, now });
     this.bridges = new Map(); // id → { sensors, values, refreshed, downSince, reported }
     this.garages = new Map(); // key → { name, since, told: Set of subscription ids }
+    this.doors = new Map(); // doors with an opener and a sensor: key → { open, differs, reported }
     this.problem = 'Starting…';
     this.events = this.loadEvents();
     this.trends = new Trends(store, now);
@@ -77,8 +80,10 @@ export class Watcher {
     try { list = this.hap.loadBridges(this.configFile); } catch { this.problem = "Can't read Homebridge's settings."; return; }
     for (const id of this.bridges.keys()) if (!list.some((b) => b.id === id)) this.bridges.delete(id);
     this.readings = [];
+    this.doorReadings = new Map();
     const results = await Promise.all(list.map((b) => this.check(b)));
     this.trends.add(this.readings);
+    this.updateDoors();
     this.reportDown(list);
     this.checkEchos();
     const readable = results.filter((r) => r === 'ok').length;
@@ -110,7 +115,8 @@ export class Watcher {
       for (const s of b.sensors) {
         if (!values.has(s.query)) continue;
         if (s.trend) this.readings.push({ ...s, value: Number(values.get(s.query)) });
-        else this.update(b, s, values.get(s.query));
+        else if (s.kind === 'garage' || s.kind === 'garageSensor') this.doorReadings.set(s, Number(values.get(s.query)));
+        else this.update(b.values, s, Number(values.get(s.query)));
       }
       return 'ok';
     } catch (e) {
@@ -119,14 +125,38 @@ export class Watcher {
     }
   }
 
-  update(b, s, raw) {
-    const value = Number(raw);
-    const before = b.values.get(s.key);
-    b.values.set(s.key, value);
-    if (s.kind === 'garage' || s.kind === 'garageSensor') {
-      if (!isOpen(s.kind, value)) this.garages.delete(s.key);
-      else if (!this.garages.has(s.key)) this.garages.set(s.key, { name: s.name, since: this.now(), told: new Set() });
+  /** An opener and a sensor on the same door count as one door, open as long as either says so. */
+  updateDoors() {
+    const bridges = [...this.bridges.values()];
+    for (const { key, name, parts } of doorsIn(bridges.flatMap((b) => b.sensors))) {
+      const read = parts.filter((s) => this.doorReadings.has(s));
+      if (!read.length) continue;
+      const states = read.map((s) => isOpen(s.kind, this.doorReadings.get(s)));
+      const open = states.includes(true);
+      // The sensor may have been alone until its opener was found.
+      for (const s of parts) if (s.key !== key && this.garages.has(s.key)) { if (!this.garages.has(key)) this.garages.set(key, { ...this.garages.get(s.key), name }); this.garages.delete(s.key); }
+      if (!open) this.garages.delete(key);
+      else if (!this.garages.has(key)) this.garages.set(key, { name, since: this.now(), told: new Set() });
+      if (parts.length === 1) { this.update(bridges.find((b) => b.sensors.includes(parts[0])).values, parts[0], this.doorReadings.get(parts[0])); continue; }
+
+      const d = this.doors.get(key) ?? { open };
+      this.doors.set(key, d);
+      if (d.open !== open) this.record('garage', name, open ? 'Opened' : 'Closed');
+      d.open = open;
+      if (read.length < 2) continue;
+      if (states[0] === states[1]) { d.differs = 0; d.reported = false; continue; }
+      d.differs ||= this.now();
+      if (d.reported || this.now() - d.differs < DISAGREE_AFTER) continue;
+      d.reported = true;
+      const [opener, sensor] = states.map((x) => (x ? 'open' : 'closed'));
+      this.record('garage', name, `Sensor says ${sensor}, opener says ${opener}`);
+      this.notify((p) => p.garage, { title: `Check ${name}`, body: `Its sensor says ${sensor}, but the opener says ${opener}.`, tag: `differs-${key}`, url: '/#/home' });
     }
+  }
+
+  update(values, s, value) {
+    const before = values.get(s.key);
+    values.set(s.key, value);
     // The first reading only shows how things are; it isn't a change.
     if (before === undefined || before === value) return;
     const text = wording(s.kind, value);

@@ -2,6 +2,10 @@
 export interface Release { version: string; date: string; items: string[] }
 
 export const releases: Release[] = [
+  { version: '1.3.0', date: '2026-12-15', items: [
+    'A garage door opener and the separate sensor on the same door are now one garage door, with one alert. It shows as open if either says so.',
+    'A warning if the opener and the sensor disagree for 3 minutes.'
+  ] },
   { version: '1.2.1', date: '2026-12-15', items: [
     'The Inside temperature leaves out sensors outdoors and in the garage. It goes by their name or room.'
   ] },

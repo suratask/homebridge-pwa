@@ -5,11 +5,11 @@ import { createServer } from 'vite';
 
 const memory = new Map();
 Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: (k) => memory.get(k) ?? null, setItem: (k, v) => memory.set(k, String(v)), removeItem: (k) => memory.delete(k) } });
-let vite, acc, dev, pair, org, sync, chart, log;
+let vite, acc, gar, dev, pair, org, sync, chart, log;
 before(async () => {
   vite = await createServer({ configFile: false, logLevel: 'error', server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', optimizeDeps: { noDiscovery: true } });
   const load = (f) => vite.ssrLoadModule(`/src/${f}.ts`);
-  acc = await load('accessory'); dev = await load('devices'); pair = await load('pairing'); org = await load('organizer'); sync = await load('sync'); chart = await load('chart'); log = await load('changelog');
+  acc = await load('accessory'); gar = await load('garage'); dev = await load('devices'); pair = await load('pairing'); org = await load('organizer'); sync = await load('sync'); chart = await load('chart'); log = await load('changelog');
 });
 after(() => vite.close());
 
@@ -32,6 +32,32 @@ test('a garage with only a door sensor counts as open', () => {
   assert.ok(acc.isOpenGarage(a('Garage Door', 'ContactSensor', { values: { ContactSensorState: 1 } })));
   assert.ok(!acc.isOpenGarage(a('Garage Door', 'ContactSensor', { values: { ContactSensorState: 0 } })));
   assert.ok(!acc.isOpenGarage(a('Back Door', 'ContactSensor', { values: { ContactSensorState: 1 } })));
+});
+
+test('an opener and the sensor on the same door are one tile, open if either says so', () => {
+  const opener = (id, state, o) => a(id, 'GarageDoorOpener', { writable: ['TargetDoorState'], values: { CurrentDoorState: state }, ...o });
+  const sensor = (id, open, o) => a(id, 'ContactSensor', { values: { ContactSensorState: open }, battery: { level: 80, low: false, charging: false }, ...o });
+  const join = (s, o, t = 0) => gar.joinGarages([sensor('Garage Door', s), a('Lamp', 'Lightbulb'), opener('Garage Door Opener', o)], t);
+  const [lamp, door] = join(0, 1);
+  assert.equal(lamp.id, 'Lamp'); assert.equal(door.id, 'Garage Door Opener'); assert.equal(door.name, 'Garage Door'); assert.equal(door.battery.level, 80); assert.equal(acc.describe(door), 'Closed');
+  for (const [s, o, word] of [[1, 1, 'Open'], [0, 0, 'Open'], [1, 0, 'Open'], [0, 2, 'Opening'], [1, 3, 'Closing']]) assert.equal(acc.describe(join(s, o)[1]), word, `${s} ${o}`);
+  const open = join(1, 1)[1]; assert.ok(acc.isOn(open)); assert.deepEqual(acc.tapAction(open), { characteristic: 'TargetDoorState', value: 1 }, 'a tap never opens it further');
+  assert.ok(acc.isOpenGarage(open));
+  join(0, 1); assert.equal(acc.doorWarning(join(1, 1, 1000)[1]), null); assert.equal(acc.doorWarning(join(1, 1, 60_000)[1]), null);
+  assert.match(acc.doorWarning(join(1, 1, 200_000)[1]), /sensor says open/); assert.equal(acc.doorWarning(join(0, 1, 210_000)[1]), null);
+
+  const two = gar.joinGarages([opener('Left Garage Door', 1), opener('Right Garage Door', 1), sensor('Garage Left Sensor', 1), sensor('Garage Side Door', 0)]);
+  assert.deepEqual(two.map((x) => [x.name, x.doorSensor?.open]), [['Left Garage Door', true], ['Right Garage Door', undefined], ['Garage Side Door', undefined]]);
+  assert.equal(gar.joinGarages([opener('Garage', 1), opener('Garage Door', 1), sensor('Garage Door Sensor', 0)]).length, 3, 'unclear matches stay apart');
+
+  const layout = { names: {}, rooms: { 'Garage Door': 'Garage' }, renamedRooms: {}, roomOrder: [], order: [], hidden: [], favorites: [], collapsed: [] };
+  assert.equal(org.arrange(join(0, 1), layout).find((x) => x.doorSensor).room, 'Garage', 'keeps the room chosen for the sensor');
+  assert.ok(org.summarize(org.arrange(join(1, 1), layout)).some((x) => x.label === 'Garage Door open'));
+});
+
+test('the app and the server join garage doors the same way', async () => {
+  const server = await import('../server/garage.mjs');
+  for (const n of ['Garage Door', 'Left Garage Door Opener', 'GARAGE door (big)', 'Garage 2 Contact Sensor', 'Garagentor', 'Garage Side Doors']) assert.equal(gar.doorKey(n), server.doorKey(n));
 });
 
 test('each TV is one tile that opens a remote and knows its volume buttons', () => {

@@ -12,6 +12,7 @@ An installable web app for your iPhone (or any phone) that manages your Homebrid
 - **Add to Apple Home:** the QR button on Accessories lists every bridge, TV and camera that isn't in Apple Home yet, with its QR code and setup code. On an iPhone or iPad, a button opens the Home app directly. Needs a Homebridge administrator account.
 - **Activity:** doors, locks, motion, alarms, low batteries and stopped plugins, for up to 30 days. Sensors are read every 15 seconds, so very short events can be missed.
 - **Echo Shows:** with the homebridge-echo-show plugin, a remote with mute and your shortcuts, and a notification when the Amazon sign-in ends.
+- **One garage door:** an opener and a separate contact sensor with matching names ("Garage Door Opener" and "Garage Door") show as one door. It counts as open if either says so, and you are warned if they disagree for 3 minutes.
 - **Trends:** temperature, humidity, fine dust and CO₂ charts for a day, week or month (under Activity). Recorded every 5 minutes on the server and kept for 31 days.
 - **Light and dark:** follows your device, or pick one. Text follows your device's text size.
 - **Notifications:** garage left open, low battery, plugin stopped. Turn them on per device under *Home → ⋯ → Notifications*. On iPhone this needs the app on your Home Screen and opened over HTTPS. They are not a replacement for your smoke, CO or burglar alarm.

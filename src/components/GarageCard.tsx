@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { DoorState, type Accessory } from '../api';
-import { doorState, describe } from '../accessory';
+import { doorState, doorWarning, describe } from '../accessory';
 import { Icon } from './Icon';
 
 interface Props {
@@ -43,6 +43,7 @@ export function GarageCard({ door, light, set }: Props) {
   // HomeKit has no "stop": sending the opposite target while moving reverses the door.
   const openNext = closed || state === DoorState.CLOSING || state === DoorState.STOPPED;
   const obstructed = door.values.ObstructionDetected === true;
+  const warning = doorWarning(door);
   const canLock = door.writable.includes('LockTargetState');
   const locked = door.values.LockCurrentState === 1;
   const lightOn = light?.values.On === true;
@@ -70,6 +71,7 @@ export function GarageCard({ door, light, set }: Props) {
           </div>
         </div>
       </div>
+      {warning && <p class="danger small" role="alert">{warning}</p>}
 
       <div class="garage-actions">
         <button class="btn primary grow" disabled={obstructed && !openNext}

@@ -3,6 +3,7 @@
 // so every request is a relative /api/... path and needs no CORS.
 
 import { foldDevices } from './devices';
+import { joinGarages } from './garage';
 import { toPairings, type Pairing, type RawPairing } from './pairing';
 import { io, type Socket } from 'socket.io-client';
 
@@ -36,6 +37,7 @@ export interface Accessory {
   volumeId?: string; // a TV's speaker, which takes the volume buttons
   muted?: boolean; // only for TVs that can be muted
   inputs?: { id: number; name: string }[]; // a TV's inputs, or an Echo's shortcuts
+  doorSensor?: { id: string; open: boolean; disagrees: boolean }; // the separate sensor on the same garage door
 }
 
 export interface Battery { level?: number; low: boolean; charging: boolean }
@@ -250,7 +252,7 @@ export class HomebridgeApi implements Backend {
     ]);
     const roomOf = new Map<string, string>();
     for (const room of layout) for (const s of room.services ?? []) roomOf.set(s.uniqueId, room.name);
-    return foldDevices(services
+    return joinGarages(foldDevices(services
       .filter((s) => s.type !== 'AccessoryInformation' && s.type !== 'ProtocolInformation')
       .map((s) => ({
         id: s.uniqueId,
@@ -261,7 +263,7 @@ export class HomebridgeApi implements Backend {
         model: s.accessoryInformation?.Model,
         writable: (s.serviceCharacteristics ?? []).filter((c) => c.canWrite).map((c) => c.type),
         device: s.aid && s.instance?.username ? `${s.instance.username}/${s.aid}` : undefined
-      })));
+      }))));
   }
 
   async setValue(id: string, characteristic: string, value: unknown) {

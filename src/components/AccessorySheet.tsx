@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import { airWords, alarmWords, batteryText, describe, hasRemote, iconFor, isAlert, isEchoShow, isOn, tapAction } from '../accessory';
+import { airWords, alarmWords, batteryText, describe, doorWarning, hasRemote, iconFor, isAlert, isEchoShow, isOn, tapAction } from '../accessory';
 import { fahrenheit } from '../units';
 import { useApp } from '../context';
 import { toggle, updateLayout, type Arranged } from '../organizer';
@@ -109,6 +109,8 @@ export function AccessorySheet({ a, rooms, set, onClose }: Props) {
         </div>
       </div>
 
+      {doorWarning(a) && <p class="danger small" role="alert">{doorWarning(a)}</p>}
+
       {action && (
         <button class={`btn big-toggle${isOn(a) ? ' on' : ''}`} onClick={() => set(a, action.characteristic, action.value)}>
           <Icon name={a.type === 'LockMechanism' ? (a.values.LockCurrentState === 1 ? 'unlock' : 'lock') : 'power'} size={22} />
@@ -154,6 +156,7 @@ export function AccessorySheet({ a, rooms, set, onClose }: Props) {
             {readings.map(([k, v]) => (
               <div key={k} class="reading"><dt>{words(k)}</dt><dd>{formatValue(k, v)}</dd></div>
             ))}
+            {a.doorSensor && <div class="reading"><dt>Door sensor</dt><dd>{a.doorSensor.open ? 'Open' : 'Closed'}</dd></div>}
             <div class="reading"><dt>Type</dt><dd>{words(a.type)}</dd></div>
           </dl>
         </details>
