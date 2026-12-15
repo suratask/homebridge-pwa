@@ -1,6 +1,5 @@
 import { useState } from 'preact/hooks';
 import { OtpRequiredError, signIn } from '../api';
-import { Icon } from '../components/Icon';
 
 export function Login({ onToken, onDemo }: { onToken: (t: string) => void; onDemo: () => void }) {
   const [username, setUsername] = useState('');
@@ -28,7 +27,7 @@ export function Login({ onToken, onDemo }: { onToken: (t: string) => void; onDem
 
   return (
     <div class="login">
-      <div class="login-mark" aria-hidden="true"><Icon name="garage" size={36} /></div>
+      <img class="login-mark" src="/icons/icon.svg" width="72" height="72" alt="" />
       <h1>Homebridge</h1>
       <p class="muted">Sign in with your Homebridge UI account.</p>
 

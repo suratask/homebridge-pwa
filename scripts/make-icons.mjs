@@ -11,7 +11,8 @@ const square = svg.replace(/rx="112"/, 'rx="0"');
 const jobs = [
   ['icon-192.png', 192, svg],
   ['icon-512.png', 512, svg],
-  ['icon-maskable-512.png', 512, square.replace('<g ', '<g transform="translate(51 51) scale(0.8)" ')],
+  // Maskable icons can be cropped to a circle: shrink the whole drawing into the middle 80%.
+  ['icon-maskable-512.png', 512, square.replace(/(<rect[^>]*\/>)/, '$1<g transform="translate(51 51) scale(0.8)">').replace('</svg>', '</g></svg>')],
   ['apple-touch-icon.png', 180, square]
 ];
 const browser = await chromium.launch();

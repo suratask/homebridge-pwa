@@ -243,7 +243,7 @@ div.tile-main { cursor: default; }
   display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center;
 }
 .login h1 { font-size: 30px; font-weight: 700; }
-.login-mark { width: 72px; height: 72px; border-radius: 20px; display: grid; place-items: center; background: var(--orange); color: #fff; margin-bottom: 8px; }
+.login-mark { width: 72px; height: 72px; margin-bottom: 8px; }
 .login-form { width: 100%; display: flex; flex-direction: column; gap: 12px; margin-top: 24px; text-align: left; }
 .field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; color: var(--muted); }
 .field input { height: 48px; padding: 0 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); font-size: 17px; font-weight: 400; color: var(--text); }

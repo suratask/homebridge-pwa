@@ -2,7 +2,7 @@
   "name": "homebridge-pwa",
   "version": "0.1.0",
   "private": true,
-  "description": "Installable web app for controlling and managing a Homebridge server",
+  "description": "Installable web app for managing a Homebridge server and its accessories",
   "type": "module",
   "scripts": {
     "dev": "vite",

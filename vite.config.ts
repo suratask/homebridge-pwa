@@ -18,7 +18,7 @@ export default defineConfig({
       manifest: {
         name: 'Homebridge',
         short_name: 'Homebridge',
-        description: 'Control your garage door and manage your Homebridge server.',
+        description: 'Manage your Homebridge server, accessories, plugins and logs.',
         theme_color: '#000000',
         background_color: '#000000',
         display: 'standalone',

@@ -1,9 +1,9 @@
 # Homebridge PWA
 
-An installable web app for your iPhone (or any phone) that controls your garage door and manages your Homebridge server. It talks to the Homebridge UI (Config UI X) that already ships with Homebridge, so you don't need to change anything on the Homebridge side.
+An installable web app for your iPhone (or any phone) that manages your Homebridge server: accessories, plugins, logs and server status, with a dedicated control card for garage doors. It talks to the Homebridge UI (Config UI X) that already ships with Homebridge, so you don't need to change anything on the Homebridge side.
 
 **Screens**
-- **Home:** garage door card (open/close, light, remote lock, obstruction warning, how long it has been open), server CPU, memory and uptime, favorite accessories, and Restart / Sign out.
+- **Home:** server CPU, memory and uptime, favorite accessories, Restart / Sign out, and a control card for each garage door if you have one (open/close, light, remote lock, obstruction warning, how long it has been open).
 - **Accessories:** every accessory, with search, room filters (from your Homebridge UI room layout), tap to switch, and a star to add favorites.
 - **Plugins:** installed plugins, one-tap updates with live output, and a search for new plugins.
 - **Logs:** live log stream with Garage / Warnings / Errors filters, search, pause, and share.
@@ -16,7 +16,6 @@ While a garage door is open, the installed app's Home Screen icon shows a badge.
 - Homebridge with the Homebridge UI (Config UI X), which is included by default.
 - **Insecure mode** turned on, so accessories can be controlled. In the Homebridge UI: *Settings → Homebridge Settings → Insecure mode (-I)*. It is on by default in most installs.
 - Node.js 18 or newer on the machine that runs the app (your Homebridge machine already has it).
-- A garage door accessory in Homebridge, for example from [homebridge-ratgdo](https://www.npmjs.com/package/homebridge-ratgdo).
 
 ## Put it online at bridge.modcaststudios.app
 

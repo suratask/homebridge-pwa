@@ -52,13 +52,7 @@ export function Home() {
         <button class="btn round" aria-label="Server options" onClick={() => setMenu(true)}><Icon name="more" size={22} /></button>
       </header>
 
-      {list === undefined && <div class="card skeleton" style={{ height: '276px' }} />}
-      {list && doors.length === 0 && (
-        <section class="card empty">
-          <Icon name="garage" size={28} />
-          <p><strong>No garage door found.</strong> Add one with a plugin such as homebridge-ratgdo, then it shows up here.</p>
-        </section>
-      )}
+      {list === undefined && <div class="card skeleton" style={{ height: '120px' }} />}
       {doors.map((d) => <GarageCard key={d.id} door={d} light={lightFor(d, list!)} set={set} />)}
 
       <div class="stats">
