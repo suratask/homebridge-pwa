@@ -138,3 +138,12 @@ test("a TV's inputs and mute end up on its remote", () => {
   for (const Active of [0, null]) assert.equal(acc.describe({ ...echo, values: { Active } }), 'Not responding');
   assert.equal(acc.isOn(echo), false, 'an Echo that is simply there is not "on"');
 });
+
+test('the inside temperature leaves out sensors outdoors and in the garage', () => {
+  const t = (id, c, room = 'R', o = {}) => ({ ...a(id, 'TemperatureSensor', { room, values: { CurrentTemperature: c } }), originalName: id, hidden: false, category: 'climate', ...o });
+  const inside = (list) => org.summarize(list).find((s) => s.key === 'climate')?.label;
+  const rooms = [t('Hall', 20), t('Bedroom', 22)];
+  const outside = [t('Outdoor Temperature', 1), t('Garage Temperature', 5), t('Meter', 2, 'Patio'), t('Front', 3, 'R', { originalName: 'Outside Meter' })];
+  assert.ok(inside(rooms)); assert.equal(inside([...rooms, ...outside]), inside(rooms));
+  assert.equal(inside(outside), undefined, 'no inside sensor, no inside temperature');
+});

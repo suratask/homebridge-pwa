@@ -165,6 +165,10 @@ export const toggle = (listKey: 'hidden' | 'favorites' | 'collapsed', id: string
 
 export interface Summary { key: string; label: string; tone: 'normal' | 'warn' | 'info' | 'alert'; filter: (a: Arranged) => boolean; category?: Category }
 
+/** Sensors in these places say nothing about how warm the home is. Goes by the shown name, the Homebridge name and the room. */
+const NOT_INSIDE = /\b(outdoors?|outside|exterior|garage|patio|porch|balcony|(back|front)?yard|garden|driveway|shed)\b/i;
+const isInside = (a: Arranged) => ![a.name, a.originalName, a.room].some((t) => NOT_INSIDE.test(t ?? ''));
+
 export function summarize(list: Arranged[]): Summary[] {
   const out: Summary[] = [];
   const shown = list.filter((a) => !a.hidden);
@@ -173,7 +177,7 @@ export function summarize(list: Arranged[]): Summary[] {
   if (alerts.length) out.push({ key: 'alerts', label: alerts.length === 1 ? `${alerts[0].name}: ${describe(alerts[0])}` : `${alerts.length} alerts`,
     tone: 'alert', filter: (a) => alerts.some((d) => d.id === a.id) });
 
-  const temps = shown.map((a) => a.values.CurrentTemperature).filter((v): v is number => typeof v === 'number');
+  const temps = shown.filter(isInside).map((a) => a.values.CurrentTemperature).filter((v): v is number => typeof v === 'number');
   if (temps.length) out.push({ key: 'climate', label: `Inside ${degrees(temps.reduce((s, v) => s + v, 0) / temps.length)}`, tone: 'info',
     filter: (a) => a.category === 'climate', category: 'climate' });
 
