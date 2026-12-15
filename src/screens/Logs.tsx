@@ -16,7 +16,7 @@ const SHAPE = /^\[([^\]]+)\]\s+\[([^\]]+)\]\s?(.*)$/;
 /** Gives each plugin its own steady colour. */
 function tagStyle(tag: string) {
   const hue = [...tag].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 360, 7);
-  return { color: `hsl(${hue} 85% 74%)`, background: `hsl(${hue} 45% 17%)` };
+  return { '--hue': hue };
 }
 
 let nextId = 0;

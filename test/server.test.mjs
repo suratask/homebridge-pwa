@@ -7,7 +7,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 
-const jwt = (username) => `h.${Buffer.from(JSON.stringify({ username })).toString('base64url')}.sig`;
+const jwt = (username) => `h.${Buffer.from(JSON.stringify({ username, admin: username === 'ann' })).toString('base64url')}.sig`;
 const listen = (s) => new Promise((r) => s.listen(0, '127.0.0.1', () => r(s.address().port)));
 const valid = new Set([jwt('ann'), jwt('bob')]);
 let hb, app, base, data;
@@ -35,7 +35,7 @@ before(async () => {
 after(() => { app.kill(); hb.close(); });
 
 test('nothing is available without a valid sign-in', async () => {
-  for (const [m, u] of [['GET', '/app/layout'], ['GET', '/app/activity'], ['GET', '/app/push'], ['DELETE', '/app/activity']]) {
+  for (const [m, u] of [['GET', '/app/layout'], ['GET', '/app/activity'], ['GET', '/app/push'], ['GET', '/app/trends'], ['DELETE', '/app/activity']]) {
     assert.equal((await call(m, u, { user: null })).status, 401);
     assert.equal((await call(m, u, { user: 'mallory' })).status, 401);
   }
@@ -50,6 +50,17 @@ test('layouts are per person, cleaned, and never overwritten by an old copy', as
   assert.equal(stale.status, 409);
   assert.deepEqual((await call('GET', '/app/layout')).body, saved.body);
   assert.deepEqual((await call('GET', '/app/layout', { user: 'bob' })).body, { rev: 0 });
+});
+
+test('only administrators can clear activity', async () => {
+  assert.equal((await call('DELETE', '/app/activity', { user: 'bob' })).status, 403);
+  assert.equal((await call('GET', '/app/activity', { user: 'bob' })).status, 200);
+  assert.equal((await call('DELETE', '/app/activity')).status, 200);
+});
+
+test('trends answer for the known ranges only', async () => {
+  for (const r of ['day', 'week', 'month']) assert.deepEqual((await call('GET', `/app/trends?range=${r}`)).body.series, []);
+  for (const r of ['year', 'constructor', '']) assert.equal((await call('GET', `/app/trends?range=${r}`)).status, 400);
 });
 
 test('bad requests are refused', async () => {

@@ -10,6 +10,13 @@
     <link rel="icon" href="/icons/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <title>Homebridge</title>
+    <script>
+      // Set before the first paint, so light mode doesn't flash black. src/theme.ts does the rest.
+      (function () {
+        var t = localStorage.getItem('hb.theme');
+        document.documentElement.dataset.theme = t === 'light' || (t !== 'dark' && matchMedia('(prefers-color-scheme: light)').matches) ? 'light' : 'dark';
+      })();
+    </script>
   </head>
   <body>
     <div id="app"></div>

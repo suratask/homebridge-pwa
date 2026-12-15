@@ -1,6 +1,7 @@
 // The app's own features, under /app/: shared layout, activity and notifications.
 // Every request must carry a Homebridge sign-in, which is checked with the Homebridge UI.
 import crypto from 'node:crypto';
+import { RANGES } from './trends.mjs';
 import { createKeys, send, validSubscription } from './push.mjs';
 
 const MAX_BODY = 256 * 1024;
@@ -36,28 +37,30 @@ export const cleanPrefs = (p = {}) => ({
 export class AppApi {
   constructor({ store, verify, post }) {
     Object.assign(this, { store, verify, post });
-    this.sessions = new Map(); // hash of token → { user, until }
+    this.sessions = new Map(); // hash of token → { user, admin, until }
     this.phones = store.read('phones.json', []);
     this.vapid = store.read('push-keys.json', null);
     if (!this.vapid) { this.vapid = createKeys(); store.write('push-keys.json', this.vapid); }
     this.watcher = null;
   }
 
-  /** The signed-in person's name, or null. */
-  async user(req) {
+  /** The signed-in person as { user, admin }, or null. */
+  async person(req) {
     const token = /^Bearer ([\w-]+\.[\w-]+\.[\w-]+)$/.exec(req.headers.authorization ?? '')?.[1];
     if (!token) return null;
     const key = crypto.createHash('sha256').update(token).digest('hex');
     const known = this.sessions.get(key);
-    if (known && known.until > Date.now()) return known.user;
+    if (known && known.until > Date.now()) return known;
     this.sessions.delete(key);
     if (!(await this.verify(token))) return null;
-    let user;
-    try { user = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString()).username; } catch { return null; }
+    // Homebridge has just confirmed the token, so what it says can be trusted.
+    let user, admin;
+    try { ({ username: user, admin } = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString())); } catch { return null; }
     if (typeof user !== 'string' || !user) return null;
     if (this.sessions.size > 200) this.sessions.clear();
-    this.sessions.set(key, { user, until: Date.now() + CHECK_AGAIN });
-    return user;
+    const session = { user, admin: admin === true, until: Date.now() + CHECK_AGAIN };
+    this.sessions.set(key, session);
+    return session;
   }
 
   /** Sends to every phone for which `wants(prefs, id)` is true. */
@@ -86,9 +89,10 @@ export class AppApi {
       res.end(JSON.stringify(body));
     };
     try {
-      let user;
-      try { user = await this.user(req); } catch { return reply(502, { message: "Can't reach Homebridge." }); }
-      if (!user) return reply(401, { message: 'Sign in first.' });
+      let person;
+      try { person = await this.person(req); } catch { return reply(502, { message: "Can't reach Homebridge." }); }
+      if (!person) return reply(401, { message: 'Sign in first.' });
+      const { user, admin } = person;
       const route = `${req.method} ${req.url.split('?')[0]}`;
       const body = req.method === 'GET' ? null : await readBody(req);
       switch (route) {
@@ -104,7 +108,14 @@ export class AppApi {
           return reply(200, saved);
         }
         case 'GET /app/activity': return reply(200, { events: (this.watcher?.events ?? []).slice(-1000).reverse(), problem: this.watcher ? this.watcher.problem : 'Activity is turned off on this server.' });
-        case 'DELETE /app/activity': this.watcher?.clear(); return reply(200, {});
+        case 'GET /app/trends': {
+          const range = new URL(req.url, 'http://x').searchParams.get('range') ?? 'day';
+          if (!Object.hasOwn(RANGES, range)) return reply(400, { message: 'Unknown range.' });
+          return reply(200, { ...(this.watcher?.trends.series(range) ?? { series: [] }), problem: this.watcher ? this.watcher.problem : 'Trends are turned off on this server.' });
+        }
+        case 'DELETE /app/activity':
+          if (!admin) return reply(403, { message: 'Only a Homebridge administrator can clear activity.' });
+          this.watcher?.clear(); return reply(200, {});
         case 'GET /app/push': return reply(200, { publicKey: this.vapid.publicKey, available: !!this.watcher });
         case 'PUT /app/push': {
           if (!validSubscription(body.subscription)) return reply(400, { message: "This browser's notification service isn't supported." });

@@ -1,0 +1,28 @@
+// Shown under "What's new". The newest version must match package.json (a test checks this).
+export interface Release { version: string; date: string; items: string[] }
+
+export const releases: Release[] = [
+  { version: '1.1.0', date: '2026-12-15', items: [
+    'Trends: charts of temperature, humidity and air quality over a day, week or month, under Activity.',
+    'Light mode. It follows your device, or choose one under Home → ⋯.',
+    "Text follows your device's text size, and colors are easier to read.",
+    'Only Homebridge administrators can clear activity.',
+    "This list, so you can see what changed."
+  ] },
+  { version: '1.0.0', date: '2026-12-15', items: [
+    'Activity list, and notifications for a garage left open, low batteries and stopped plugins.',
+    'Asks first before sirens, unlocking, opening garage doors and changing the alarm.',
+    'Remote for TVs and Echo Shows, and alarm controls.',
+    'The same arrangement on all your devices.',
+    'Backups, plugin restart, and log filtering and download.'
+  ] }
+];
+
+const KEY = 'hb.seenVersion';
+export const version = releases[0].version;
+export const markSeen = () => localStorage.setItem(KEY, version);
+export const isUnseen = () => localStorage.getItem(KEY) !== version;
+/** Someone who has never signed in here has nothing to compare with, so don't announce anything. */
+export function startVersion() {
+  if (localStorage.getItem(KEY) === null && !localStorage.getItem('hb.token')) markSeen();
+}

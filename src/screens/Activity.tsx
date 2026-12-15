@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'preact/hooks';
 import { useApp } from '../context';
 import { usePoll } from '../hooks';
+import { Trends } from './Trends';
 import { Icon, type IconName } from '../components/Icon';
 
 export interface ActivityEvent { t: number; kind: string; name: string; text: string }
@@ -25,6 +26,20 @@ function dayOf(t: number) {
 }
 
 export function Activity() {
+  const [view, setView] = useState<'events' | 'trends'>('events');
+  return (
+    <>
+      <header class="header"><h1>Activity</h1></header>
+      <div class="segmented" role="group" aria-label="Show">
+        <button aria-pressed={view === 'events'} onClick={() => setView('events')}>Events</button>
+        <button aria-pressed={view === 'trends'} onClick={() => setView('trends')}>Trends</button>
+      </div>
+      {view === 'events' ? <Events /> : <Trends />}
+    </>
+  );
+}
+
+function Events() {
   const { api, ask, fail } = useApp();
   const { data, error, reload } = usePoll(() => api.app<{ events: ActivityEvent[]; problem: string | null }>('GET', '/app/activity'), 15000);
   const [filter, setFilter] = useState<Filter>('all');
@@ -48,10 +63,6 @@ export function Activity() {
 
   return (
     <>
-      <header class="header">
-        <h1>Activity</h1>
-        {!!data?.events.length && <button class="btn round" aria-label="Clear activity" onClick={clear}><Icon name="trash" size={19} /></button>}
-      </header>
       <div class="chips" role="group" aria-label="Filter">
         {filters.map(([id, label]) => (
           <button key={id} class={`chip${filter === id ? ' selected' : ''}`} aria-pressed={filter === id} onClick={() => setFilter(id)}>{label}</button>
@@ -62,7 +73,7 @@ export function Activity() {
       {data && days.length === 0 && <p class="muted center empty-note">{data.events.length ? 'Nothing of this kind yet.' : 'Doors, motion and alarms will show up here as they happen.'}</p>}
       {days.map(([day, events]) => (
         <section key={day} class="stack">
-          <div class="list-label">{day}</div>
+          <h2 class="list-label">{day}</h2>
           <ul class="card events">
             {events.map((e, i) => (
               <li key={`${e.t}-${i}`} class="event">
@@ -75,6 +86,7 @@ export function Activity() {
         </section>
       ))}
       {!!data?.events.length && <p class="muted small center">Checked every 15 seconds, so very short events can be missed. Kept for up to 30 days.</p>}
+      {!!data?.events.length && api.admin && <button class="btn plain" onClick={clear}><Icon name="trash" size={18} /> Clear activity</button>}
     </>
   );
 }

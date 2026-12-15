@@ -18,6 +18,7 @@ const paths = {
   more: 'M5 12h.01M12 12h.01M19 12h.01',
   search: 'M11 11m-7 0a7 7 0 1 0 14 0a7 7 0 1 0-14 0M20 20l-3.5-3.5',
   download: 'M12 3v12M7 10l5 5 5-5M5 21h14',
+  contrast: 'M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0-18 0M12 3v18M12 8h6.5M12 12h9M12 16h7',
   trash: 'M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14',
   share: 'M12 3v13M7 8l5-5 5 5M5 14v6h14v-6',
   chevron: 'M9 6l6 6-6 6',

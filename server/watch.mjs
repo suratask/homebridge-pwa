@@ -1,5 +1,6 @@
 // Watches doors, motion and alarms for the activity list, and decides when to send a notification.
 import fs from 'node:fs';
+import { Trends } from './trends.mjs';
 import { isListening, loadBridges, readSensors, readValues } from './hap.mjs';
 
 const EVERY = 15_000;
@@ -37,6 +38,8 @@ export class Watcher {
     this.garages = new Map(); // key → { name, since, told: Set of subscription ids }
     this.problem = 'Starting…';
     this.events = this.loadEvents();
+    this.trends = new Trends(store, now);
+    this.readings = [];
   }
 
   loadEvents() {
@@ -72,7 +75,9 @@ export class Watcher {
     let list;
     try { list = this.hap.loadBridges(this.configFile); } catch { this.problem = "Can't read Homebridge's settings."; return; }
     for (const id of this.bridges.keys()) if (!list.some((b) => b.id === id)) this.bridges.delete(id);
+    this.readings = [];
     const results = await Promise.all(list.map((b) => this.check(b)));
+    this.trends.add(this.readings);
     this.reportDown(list);
     const readable = results.filter((r) => r === 'ok').length;
     this.problem = readable || !results.length ? null
@@ -100,7 +105,11 @@ export class Watcher {
         // Nothing readable means the devices changed, for example after a plugin restarted.
         if (b.sensors.length && !values.size) b.refreshed = 0;
       }
-      for (const s of b.sensors) if (values.has(s.query)) this.update(b, s, values.get(s.query));
+      for (const s of b.sensors) {
+        if (!values.has(s.query)) continue;
+        if (s.trend) this.readings.push({ ...s, value: Number(values.get(s.query)) });
+        else this.update(b, s, values.get(s.query));
+      }
       return 'ok';
     } catch (e) {
       b.refreshed = 0;

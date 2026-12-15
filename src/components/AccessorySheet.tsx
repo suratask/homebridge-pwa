@@ -48,7 +48,7 @@ function Slider({ label, value, min = 0, max = 100, step = 1, unit = '%', onComm
     <label class="slider">
       <span class="slider-head"><span>{label}</span><span class="slider-value">{Math.round(v)}{unit}</span></span>
       <input type="range" min={min} max={max} step={step} value={v}
-        style={{ '--fill': `${((v - min) / (max - min)) * 100}%` }}
+        style={{ '--at': `${((v - min) / (max - min)) * 100}%` }}
         onPointerDown={() => setDragging(true)}
         onInput={(e) => setV(Number(e.currentTarget.value))}
         onChange={(e) => { setDragging(false); onCommit(Number(e.currentTarget.value)); }} />

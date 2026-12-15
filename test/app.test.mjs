@@ -5,11 +5,11 @@ import { createServer } from 'vite';
 
 const memory = new Map();
 Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: (k) => memory.get(k) ?? null, setItem: (k, v) => memory.set(k, String(v)), removeItem: (k) => memory.delete(k) } });
-let vite, acc, dev, pair, org, sync;
+let vite, acc, dev, pair, org, sync, chart, log;
 before(async () => {
   vite = await createServer({ configFile: false, logLevel: 'error', server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', optimizeDeps: { noDiscovery: true } });
   const load = (f) => vite.ssrLoadModule(`/src/${f}.ts`);
-  acc = await load('accessory'); dev = await load('devices'); pair = await load('pairing'); org = await load('organizer'); sync = await load('sync');
+  acc = await load('accessory'); dev = await load('devices'); pair = await load('pairing'); org = await load('organizer'); sync = await load('sync'); chart = await load('chart'); log = await load('changelog');
 });
 after(() => vite.close());
 
@@ -102,4 +102,24 @@ test('syncing: upload, download, combine, and ask when two devices already diffe
     assert.deepEqual([org.getLayout().names, saved.layout.names], [names, names]);
     s.stop();
   }
+});
+
+test('chart scales, gaps and time marks', () => {
+  assert.deepEqual(chart.niceTicks(66.2, 71.8), [66, 68, 70, 72]);
+  assert.deepEqual(chart.niceTicks(0, 10), [0, 5, 10]);
+  assert.deepEqual(chart.widen(20, 20, 4), [18, 22]);
+  assert.deepEqual(chart.widen(1, 2, 10, 0), [0, 10]);
+  for (const [lo, hi] of [[-3.3, 4], [0, 0.4], [18.2, 18.3], [400, 2100]]) {
+    const t = chart.niceTicks(lo, hi);
+    assert.ok(t[0] <= lo && t.at(-1) >= hi && t.length <= 6, String(t));
+  }
+  assert.deepEqual(chart.segments([[0, 1], [10, 1], [60, 1]], 10).map((s) => s.length), [2, 1]);
+  const to = new Date(2026, 2, 10, 15).getTime(); // a week that loses an hour in the US
+  const days = chart.timeTicks(to - 7 * 86_400_000, to, 'week');
+  assert.ok(days.length >= 6 && days.every((d) => new Date(d).getHours() === 0));
+});
+
+test("What's new matches the version being built", async () => {
+  const { version } = JSON.parse(await (await import('node:fs/promises')).readFile('package.json', 'utf8'));
+  assert.equal(log.releases[0].version, version);
 });

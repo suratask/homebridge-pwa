@@ -56,6 +56,7 @@ export interface Backend {
   readonly demo: boolean;
   /** The name of the signed-in person. */
   readonly user: string;
+  readonly admin: boolean;
   status(): Promise<ServerStatus>;
   accessories(): Promise<Accessory[]>;
   setValue(id: string, characteristic: string, value: unknown): Promise<void>;
@@ -181,11 +182,12 @@ interface RawService {
   accessoryInformation?: Record<string, string>;
 }
 
-function userOf(token: string): string {
+/** What the sign-in says about the person. Only used to show or hide things: the server does the real checks. */
+function claims(token: string): { username?: unknown; admin?: unknown } {
   try {
     const part = atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'));
-    return String(JSON.parse(new TextDecoder().decode(Uint8Array.from(part, (c) => c.charCodeAt(0)))).username ?? '');
-  } catch { return ''; }
+    return JSON.parse(new TextDecoder().decode(Uint8Array.from(part, (c) => c.charCodeAt(0)))) ?? {};
+  } catch { return {}; }
 }
 
 const CONNECT_MS = 15_000;
@@ -197,9 +199,12 @@ export class HomebridgeApi implements Backend {
   private sockets = new Map<string, Socket>();
 
   readonly user: string;
+  readonly admin: boolean;
 
   constructor(private token: string) {
-    this.user = userOf(token);
+    const me = claims(token);
+    this.user = String(me.username ?? '');
+    this.admin = me.admin === true;
   }
 
   private get<T>(path: string) {
@@ -362,7 +367,7 @@ export class HomebridgeApi implements Backend {
   }
 
   async app<T>(method: 'GET' | 'PUT' | 'DELETE', path: string, body?: unknown) {
-    const res = await requestRaw(path, { method, body: body === undefined ? undefined : JSON.stringify(body) }, this.token);
+    const res = await adminOnly(requestRaw(path, { method, body: body === undefined ? undefined : JSON.stringify(body) }, this.token), 'do this');
     // Servers from before this feature answer with the app's own page.
     if (!res.headers.get('Content-Type')?.includes('json')) throw new Error('Update the app on your Homebridge machine to use this.');
     return await res.json() as T;

@@ -45,6 +45,8 @@ export function App() {
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
 
+  useEffect(() => { document.title = api ? `${tab[0].toUpperCase()}${tab.slice(1)} · Homebridge` : 'Homebridge'; }, [api, tab]);
+
   useEffect(() => {
     if (!message) return;
     const t = setTimeout(() => setMessage(null), 3500);

@@ -106,8 +106,8 @@ test('activity survives a restart, and old entries are dropped', async () => {
 });
 
 test('bridges and sensors are found in real-looking data', () => {
-  assert.deepEqual(bridgesIn({ bridge: { port: 5 }, platforms: [{ platform: 'Ring', _bridge: { port: 6, username: '0e:aa' } }, { platform: 'config' }, { platform: 'Off', disabled: true, _bridge: { port: 7, username: 'x' } }] }),
-    [{ id: 'main', name: 'Homebridge', port: 5, main: true }, { id: '0E:AA', name: 'Ring', port: 6 }]);
+  assert.deepEqual(bridgesIn({ bridge: { port: 5, username: '0e:99' }, platforms: [{ platform: 'Ring', _bridge: { port: 6, username: '0e:aa' } }, { platform: 'config' }, { platform: 'Off', disabled: true, _bridge: { port: 7, username: 'x' } }] }),
+    [{ id: 'main', name: 'Homebridge', port: 5, username: '0E:99', main: true }, { id: '0E:AA', name: 'Ring', port: 6, username: '0E:AA' }]);
   const s = sensorsIn({ id: 'R' }, [{ aid: 2, services: [
     { type: '3E', characteristics: [{ type: '23', iid: 2, value: 'Garage Door ' }] },
     { type: '00000080-0000-1000-8000-0026BB765291', characteristics: [{ type: '23', iid: 8, value: 'Garage Door' }, { type: '6A', iid: 9, value: 1 }, { type: '79', iid: 10, value: 0 }] },

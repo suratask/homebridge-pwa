@@ -13,6 +13,9 @@ import { AccessorySheet } from '../components/AccessorySheet';
 import { PairingSheet } from '../components/PairingSheet';
 import { BackupSheet } from '../components/BackupSheet';
 import { NotificationsSheet } from '../components/NotificationsSheet';
+import { WhatsNewSheet } from '../components/WhatsNewSheet';
+import { isUnseen, markSeen, version } from '../changelog';
+import { getTheme, setTheme, type Theme } from '../theme';
 import { getUnit, setUnit, type Unit } from '../units';
 
 /** Finds the light that belongs to a garage door: same room, with "light" or "garage" in its name. */
@@ -28,7 +31,10 @@ export function Home() {
   const [openId, setOpenId] = useState<string | null>(null);
   const [menu, setMenu] = useState(false);
   const [confirmRestart, setConfirmRestart] = useState(false);
-  const [sheet, setSheet] = useState<'pairing' | 'backup' | 'notifications' | null>(null);
+  const [sheet, setSheet] = useState<'pairing' | 'backup' | 'notifications' | 'new' | null>(null);
+  const [theme, pickTheme] = useState(getTheme);
+  const [unseen, setUnseen] = useState(isUnseen);
+  const showNew = () => { setMenu(false); setSheet('new'); markSeen(); setUnseen(false); };
   const [unit, pickUnit] = useState(getUnit);
 
   const s = status.data;
@@ -65,6 +71,13 @@ export function Home() {
         <button class="btn round" aria-label="Server options" onClick={() => setMenu(true)}><Icon name="more" size={22} /></button>
       </header>
 
+      {unseen && (
+        <section class="card banner">
+          <span class="banner-icon"><Icon name="star" size={22} /></span>
+          <div class="grow"><div class="banner-title">Updated to version {version}</div></div>
+          <button class="btn pill" onClick={showNew}>What's new</button>
+        </section>
+      )}
       {list === undefined && <div class="card skeleton" style={{ height: '120px' }} />}
       <SummaryChips items={summarize(all)} />
       <div class="home-top">
@@ -104,6 +117,7 @@ export function Home() {
       {open && <AccessorySheet a={open} rooms={roomsOf(all, layout)} set={set} onClose={() => setOpenId(null)} />}
 
       {sheet === 'pairing' && <PairingSheet onClose={() => setSheet(null)} />}
+      {sheet === 'new' && <WhatsNewSheet onClose={() => setSheet(null)} />}
       {sheet === 'backup' && <BackupSheet onClose={() => setSheet(null)} />}
       {sheet === 'notifications' && <NotificationsSheet onClose={() => setSheet(null)} />}
 
@@ -129,6 +143,13 @@ export function Home() {
                   <button key={u} class={`chip${unit === u ? ' selected' : ''}`} aria-pressed={unit === u} onClick={() => { setUnit(u); pickUnit(u); }}>{label}</button>
                 ))}
               </div>
+              <div class="units" role="group" aria-label="Appearance">
+                <Icon name="contrast" /> <span class="grow">Appearance</span>
+                {([['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']] as [Theme, string][]).map(([t, label]) => (
+                  <button key={t} class={`chip${theme === t ? ' selected' : ''}`} aria-pressed={theme === t} onClick={() => { setTheme(t); pickTheme(t); }}>{label}</button>
+                ))}
+              </div>
+              <button class="btn" onClick={showNew}><Icon name="star" /> What's new <span class="muted small">{version}</span></button>
               <button class="btn" onClick={() => setConfirmRestart(true)}><Icon name="restart" /> Restart Homebridge</button>
               <button class="btn" onClick={signOut}><Icon name="power" /> {api.demo ? 'Leave demo' : 'Sign out'}</button>
             </div>

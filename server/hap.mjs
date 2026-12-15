@@ -6,10 +6,10 @@ import net from 'node:net';
 /** The main bridge and every plugin that runs on its own bridge. Accessories published on their own use random ports and are left out. */
 export function bridgesIn(config) {
   const list = [];
-  if (config.bridge?.port) list.push({ id: 'main', name: 'Homebridge', port: config.bridge.port, main: true });
+  if (config.bridge?.port) list.push({ id: 'main', name: 'Homebridge', port: config.bridge.port, username: String(config.bridge.username ?? '').toUpperCase(), main: true });
   for (const p of [...(config.platforms ?? []), ...(config.accessories ?? [])]) {
     const b = p?._bridge;
-    if (b?.port && b.username && p.disabled !== true) list.push({ id: b.username.toUpperCase(), name: b.name || p.name || p.platform || p.accessory, port: b.port });
+    if (b?.port && b.username && p.disabled !== true) list.push({ id: b.username.toUpperCase(), name: b.name || p.name || p.platform || p.accessory, port: b.port, username: b.username.toUpperCase() });
   }
   return list;
 }
@@ -24,6 +24,12 @@ const WATCHED = {
   '7E': ['66', 'alarm'], 87: ['76', 'smoke'], '7F': ['69', 'co'], 83: ['70', 'leak']
 };
 
+// Readings kept for the trend charts: service type → [characteristic type, kind, service name]
+const MEASURED = {
+  '8A': ['11', 'temperature', 'TemperatureSensor'], '4A': ['11', 'temperature', 'Thermostat'], BC: ['11', 'temperature', 'HeaterCooler'],
+  82: ['10', 'humidity', 'HumiditySensor'], '8D': ['C6', 'dust', 'AirQualitySensor'], 97: ['93', 'co2', 'CarbonDioxideSensor']
+};
+
 /** Finds the values worth watching in a bridge's accessory list. */
 export function sensorsIn(bridge, accessories) {
   const out = [];
@@ -32,9 +38,9 @@ export function sensorsIn(bridge, accessories) {
     const device = String(value(a.services.find((s) => short(s.type) === '3E'), '23') ?? 'Accessory').trim();
     let battery = false;
     for (const s of a.services) {
-      const add = (type, kind, name) => {
+      const add = (type, kind, name, extra) => {
         const c = s.characteristics.find((x) => short(x.type) === type);
-        if (c) out.push({ key: `${bridge.id}/${a.aid}/${kind}/${c.iid}`, query: `${a.aid}.${c.iid}`, kind, name, value: c.value });
+        if (c) out.push({ key: `${bridge.id}/${a.aid}/${kind}/${c.iid}`, query: `${a.aid}.${c.iid}`, kind, name, value: c.value, ...extra });
         return !!c;
       };
       const w = WATCHED[short(s.type)];
@@ -42,6 +48,8 @@ export function sensorsIn(bridge, accessories) {
         const name = String(value(s, '23') || device).trim();
         add(w[0], w[1] === 'contact' && /garage/i.test(`${name} ${device}`) ? 'garageSensor' : w[1], name);
       }
+      const m = MEASURED[short(s.type)];
+      if (m) add(m[0], m[1], String(value(s, '23') || device).trim(), { type: m[2], device: `${bridge.username}/${a.aid}`, trend: true });
       if (!battery) battery = add('79', 'battery', device); // once per device
     }
   }

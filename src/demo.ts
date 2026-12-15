@@ -12,6 +12,7 @@ export class DemoApi implements Backend {
   readonly demo = true;
   readonly host = 'Demo server';
   readonly user = 'demo';
+  readonly admin = true;
   private started = Date.now() - 535_000_000;
   private listeners = new Set<(s: string) => void>();
   private doorTimer?: ReturnType<typeof setTimeout>;
@@ -166,6 +167,26 @@ export class DemoApi implements Backend {
     if (path === '/app/activity') {
       if (method === 'DELETE') this.events = [];
       return { events: this.events, problem: null } as T;
+    }
+    if (path.startsWith('/app/trends')) {
+      const range = path.split('=')[1] as 'day' | 'week' | 'month';
+      const [days, bucket] = { day: [1, 600_000], week: [7, 3_600_000], month: [30, 14_400_000] }[range];
+      const to = Date.now();
+      const from = to - days * 86_400_000;
+      const make = (key: string, name: string, kind: string, f: (hour: number, t: number) => number) => {
+        const points: [number, number][] = [];
+        for (let t = from; t <= to; t += bucket) {
+          if (key === 'b' && t > to - 9 * 3_600_000 && t < to - 7 * 3_600_000) continue; // a sensor that was off for a while
+          points.push([t, f(new Date(t).getHours() + new Date(t).getMinutes() / 60, t)]);
+        }
+        const v = points.map((p) => p[1]);
+        return { key, name, kind, device: '', type: '', latest: v.at(-1), low: Math.min(...v), high: Math.max(...v), points };
+      };
+      return { from, to, bucket, problem: null, series: [
+        make('a', 'Living Room', 'temperature', (h, t) => 20.5 + 1.4 * Math.sin((h - 9) / 24 * 2 * Math.PI) + 0.15 * Math.sin(t / 2_500_000)),
+        make('b', 'Bedroom', 'temperature', (h, t) => 18.2 + 0.9 * Math.sin((h - 11) / 24 * 2 * Math.PI) + 0.1 * Math.sin(t / 1_900_000)),
+        make('c', 'Air Purifier', 'dust', (h, t) => Math.max(1, 6 + (h > 17 && h < 20 ? 22 : 0) + 3 * Math.sin(t / 2_100_000)))
+      ] } as T;
     }
     throw new Error("The demo can't do this.");
   }
