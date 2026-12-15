@@ -7,6 +7,7 @@ An installable web app for your iPhone (or any phone) that manages your Homebrid
 - **Accessories:** every accessory grouped by **room** or by **type** (Lights, Power, Climate, Doors & Locks, Sensors, Media), with collapsible sections, search, and a status summary ("3 lights on", "Front Door unlocked", "Inside 70°") that filters when tapped. Tap a tile to switch it.
   - **Long-press** (or right-click) a tile for full controls: brightness, fan speed, blinds position, thermostat target, lock, plus every reading.
   - **Edit** to organize: rename accessories, move them to other rooms (or new ones), hide the ones you never use, add favorites, drag tiles into order (arrow keys work on the grip too), and rename or reorder rooms. Your arrangement is saved on each device.
+- **Add to Apple Home:** the QR button on Accessories lists every bridge, TV and camera that isn't in Apple Home yet, with its QR code and setup code. On an iPhone or iPad, a button opens the Home app directly. Needs a Homebridge administrator account.
 - **Plugins:** installed plugins, one-tap updates with live output, and a search for new plugins.
 - **Logs:** live log stream with Garage / Warnings / Errors filters, search, pause, and share.
 - **Demo mode:** "Try the demo" on the sign-in screen runs the whole app on sample data.

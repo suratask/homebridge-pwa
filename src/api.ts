@@ -3,6 +3,7 @@
 // so every request is a relative /api/... path and needs no CORS.
 
 import { foldDevices } from './devices';
+import { toPairings, type Pairing, type RawPairing } from './pairing';
 import { io, type Socket } from 'socket.io-client';
 
 export type ServerState = 'up' | 'down' | 'pending' | 'unknown';
@@ -54,11 +55,15 @@ export interface Backend {
   plugins(): Promise<Plugin[]>;
   searchPlugins(query: string): Promise<Plugin[]>;
   updatePlugin(name: string, onOutput: (text: string) => void): Promise<void>;
+  /** Setup codes for Apple Home. Homebridge only gives them to administrators. */
+  pairings(): Promise<Pairing[]>;
   restart(): Promise<void>;
   tailLog(onData: (text: string) => void): () => void;
 }
 
-export class AuthError extends Error {}
+export class AuthError extends Error {
+  constructor(message: string, readonly status: number) { super(message); }
+}
 export class OtpRequiredError extends Error {}
 
 const TOKEN_KEY = 'hb.token';
@@ -104,7 +109,7 @@ async function request<T>(path: string, init: RequestInit = {}, token?: string |
     }
     throw e;
   }
-  if (res.status === 401 || res.status === 403) throw new AuthError('Your session has ended. Sign in again.');
+  if (res.status === 401 || res.status === 403) throw new AuthError('Your session has ended. Sign in again.', res.status);
   if (res.status === 412) throw new OtpRequiredError('Enter your two-factor code.');
   if (!res.ok) {
     let message = `${res.status} ${res.statusText}`;
@@ -239,6 +244,25 @@ export class HomebridgeApi implements Backend {
         else resolve();
       });
     });
+  }
+
+  async pairings(): Promise<Pairing[]> {
+    const [raw, services] = await Promise.all([
+      this.get<RawPairing[]>('/api/server/pairings').catch((e) => {
+        // Signed in, but not as an administrator: say so instead of signing out.
+        if (e instanceof AuthError && e.status === 403) throw new Error('Only a Homebridge administrator can see setup codes.');
+        throw e;
+      }),
+      soft(this.get<RawService[] | undefined>('/api/accessories'), undefined)
+    ]);
+    if (!services) return toPairings(raw);
+    const aids = new Map<string, Set<number>>();
+    for (const s of services) {
+      const address = s.instance?.username?.toUpperCase();
+      if (!address || s.aid === undefined || s.type === 'AccessoryInformation' || s.type === 'ProtocolInformation') continue;
+      aids.set(address, (aids.get(address) ?? new Set()).add(s.aid));
+    }
+    return toPairings(raw, new Map([...aids].map(([address, ids]) => [address, ids.size])));
   }
 
   async restart() {

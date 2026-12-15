@@ -10,6 +10,7 @@ import { Icon } from '../components/Icon';
 import { Sheet } from '../components/Sheet';
 import { SummaryChips } from '../components/Summary';
 import { AccessorySheet } from '../components/AccessorySheet';
+import { PairingSheet } from '../components/PairingSheet';
 
 /** Finds the light that belongs to a garage door: same room, with "light" or "garage" in its name. */
 function lightFor(door: Arranged, list: Arranged[]) {
@@ -24,6 +25,7 @@ export function Home() {
   const [openId, setOpenId] = useState<string | null>(null);
   const [menu, setMenu] = useState(false);
   const [confirmRestart, setConfirmRestart] = useState(false);
+  const [pairing, setPairing] = useState(false);
 
   const s = status.data;
   const all = arrange(list ?? [], layout);
@@ -97,6 +99,8 @@ export function Home() {
 
       {open && <AccessorySheet a={open} rooms={roomsOf(all, layout)} set={set} onClose={() => setOpenId(null)} />}
 
+      {pairing && <PairingSheet onClose={() => setPairing(false)} />}
+
       {menu && (
         <Sheet title="Server" onClose={() => { setMenu(false); setConfirmRestart(false); }}>
           <div class="sheet-info muted">
@@ -110,6 +114,7 @@ export function Home() {
             </div>
           ) : (
             <div class="stack">
+              <button class="btn" onClick={() => { setMenu(false); setPairing(true); }}><Icon name="qr" /> Add to Apple Home</button>
               <button class="btn" onClick={() => setConfirmRestart(true)}><Icon name="restart" /> Restart Homebridge</button>
               <button class="btn" onClick={signOut}><Icon name="power" /> {api.demo ? 'Leave demo' : 'Sign out'}</button>
             </div>

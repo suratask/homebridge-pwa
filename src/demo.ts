@@ -1,6 +1,7 @@
 // A pretend Homebridge server, so the app can be tried without one.
 
 import { foldDevices } from './devices';
+import type { Pairing } from './pairing';
 import { DoorState, type Accessory, type Backend, type Plugin, type ServerStatus } from './api';
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -110,6 +111,17 @@ export class DemoApi implements Backend {
       onOutput(line + '\r\n');
     }
     if (p) { p.installedVersion = p.latestVersion; p.updateAvailable = false; }
+  }
+
+  async pairings(): Promise<Pairing[]> {
+    await wait(200);
+    // Made-up codes: they look right but belong to nothing.
+    return [
+      { id: 'hue', name: 'Hue Bridge', code: '031-45-154', setupUri: 'X-HM://0023DEM01DEMO', paired: false, bridge: true, accessories: 6 },
+      { id: 'tv', name: 'Living Room TV 4F2A', code: '031-45-154', setupUri: 'X-HM://00UVDEM02DEMO', paired: false, bridge: false, accessories: 1 },
+      { id: 'main', name: 'Homebridge', code: '031-45-154', setupUri: 'X-HM://0023DEM03DEMO', paired: true, bridge: true, accessories: 12 },
+      { id: 'empty', name: 'TP-Link', code: '031-45-154', setupUri: 'X-HM://0023DEM04DEMO', paired: false, bridge: true, accessories: 0 }
+    ];
   }
 
   async restart() {

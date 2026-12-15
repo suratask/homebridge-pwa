@@ -7,6 +7,7 @@ import { Icon } from '../components/Icon';
 import { SummaryChips } from '../components/Summary';
 import { AccessorySheet } from '../components/AccessorySheet';
 import { RoomsSheet } from '../components/RoomsSheet';
+import { PairingSheet } from '../components/PairingSheet';
 
 interface Drag { section: string; id: string; order: string[] }
 
@@ -22,6 +23,7 @@ export function Accessories() {
   const [showHidden, setShowHidden] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [roomsOpen, setRoomsOpen] = useState(false);
+  const [pairing, setPairing] = useState(false);
   const [drag, setDrag] = useState<Drag | null>(null);
   const dragRef = useRef<Drag | null>(null);
 
@@ -94,6 +96,9 @@ export function Accessories() {
         <div class="row-gap">
           {editing && (
             <button class="btn round" aria-label="Edit rooms" onClick={() => setRoomsOpen(true)}><Icon name="sliders" size={20} /></button>
+          )}
+          {!editing && (
+            <button class="btn pill" aria-label="Add to Apple Home" title="Add to Apple Home" onClick={() => setPairing(true)}><Icon name="qr" size={18} /></button>
           )}
           <button class={`btn pill${editing ? ' primary' : ''}`} onClick={() => setEditing(!editing)} aria-pressed={editing}>
             {editing ? 'Done' : 'Edit'}
@@ -170,6 +175,7 @@ export function Accessories() {
       )}
 
       {open && <AccessorySheet a={open} rooms={rooms} set={set} onClose={() => setOpenId(null)} />}
+      {pairing && <PairingSheet onClose={() => setPairing(false)} />}
       {roomsOpen && <RoomsSheet rooms={rooms} list={all} onClose={() => setRoomsOpen(false)} />}
     </>
   );
