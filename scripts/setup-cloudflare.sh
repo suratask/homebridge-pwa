@@ -24,6 +24,28 @@ fail() { printf '\033[1;31mError:\033[0m %s\n' "$1" >&2; exit 1; }
 command -v node >/dev/null || fail "Node.js is not installed. Homebridge machines normally have it: check that you're on the right one."
 command -v systemctl >/dev/null || fail "This script needs systemd (Raspberry Pi OS, Debian, Ubuntu)."
 
+[ ! -d "$HOME/.homebridge-tunnel" ] || fail "A tunnel is already installed in ~/.homebridge-tunnel. See docs/CLOUDFLARE.md, \"Without admin rights\"."
+
+# The app may already be installed by setup-local.sh. If so, keep it and only add the tunnel.
+# It serves HTTPS when the Homebridge UI does, with a certificate that is usually self-signed.
+ORIGIN="http://127.0.0.1:$APP_PORT"
+ORIGIN_TLS=""
+EXISTING=""
+if ! grep -qsxF "WorkingDirectory=$APP_DIR" /etc/systemd/system/homebridge-pwa.service; then
+  if curl -fs -m 5 -o /dev/null "http://127.0.0.1:$APP_PORT/"; then
+    EXISTING=1
+  elif curl -fsk -m 5 -o /dev/null "https://127.0.0.1:$APP_PORT/"; then
+    EXISTING=1
+    ORIGIN="https://127.0.0.1:$APP_PORT"
+    ORIGIN_TLS=$'\n    originRequest:\n      noTLSVerify: true'
+  elif [ -e /etc/systemd/system/homebridge-pwa.service ] || [ -d "$HOME/.homebridge-pwa" ]; then
+    fail "The app is installed but isn't answering on port $APP_PORT. Start it first, or set PORT to the port it uses."
+  fi
+fi
+
+if [ -n "$EXISTING" ]; then
+  step "Using the app already running at $ORIGIN"
+else
 step "Building the app"
 cd "$APP_DIR"
 npm install --no-audit --no-fund
@@ -53,6 +75,7 @@ sudo systemctl enable --now homebridge-pwa
 sudo systemctl restart homebridge-pwa
 sleep 1
 curl -fsS -o /dev/null "http://127.0.0.1:$APP_PORT/" || fail "The app didn't start. See: journalctl -u homebridge-pwa -n 50"
+fi
 
 step "Installing cloudflared"
 if ! command -v cloudflared >/dev/null; then
@@ -100,7 +123,7 @@ tunnel: $TUNNEL_ID
 credentials-file: /etc/cloudflared/$TUNNEL_ID.json
 ingress:
   - hostname: $HOSTNAME_FQDN
-    service: http://127.0.0.1:$APP_PORT
+    service: $ORIGIN$ORIGIN_TLS
   - service: http_status:404
 EOF
 if systemctl cat cloudflared.service >/dev/null 2>&1; then

@@ -6,6 +6,12 @@ import { io, type Socket } from 'socket.io-client';
 
 export type ServerState = 'up' | 'down' | 'pending' | 'unknown';
 
+// Config UI X reports a running Homebridge as "ok"; older versions said "up".
+function serverState(status: string | undefined): ServerState {
+  if (status === 'ok' || status === 'up') return 'up';
+  return status === 'down' || status === 'pending' ? status : 'unknown';
+}
+
 export interface ServerStatus {
   state: ServerState;
   cpu: number; // percent 0-100
@@ -161,7 +167,7 @@ export class HomebridgeApi implements Backend {
 
   async status(): Promise<ServerStatus> {
     const [hb, cpu, ram, up, ver, node] = await Promise.all([
-      soft(this.get<{ status?: ServerState }>('/api/status/homebridge'), { status: 'unknown' as const }),
+      soft(this.get<{ status?: string }>('/api/status/homebridge'), { status: undefined }),
       soft(this.get<{ currentLoad?: number }>('/api/status/cpu'), { currentLoad: 0 }),
       soft(this.get<{ mem?: { total?: number; available?: number } }>('/api/status/ram'), { mem: undefined }),
       soft(this.get<{ processUptime?: number }>('/api/status/uptime'), { processUptime: 0 }),
@@ -170,7 +176,7 @@ export class HomebridgeApi implements Backend {
     ]);
     const total = num(ram.mem?.total, 1);
     return {
-      state: hb.status ?? 'unknown',
+      state: serverState(hb.status),
       cpu: Math.round(num(cpu.currentLoad)),
       ram: Math.round(((total - num(ram.mem?.available, total)) / total) * 100),
       uptimeSec: num(up.processUptime),

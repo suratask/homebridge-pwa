@@ -41,6 +41,20 @@ Your main site at `modcaststudios.app` is not touched; only the `bridge` record 
 
 If your Homebridge UI isn't on port 8581, run `HOMEBRIDGE_URL=http://localhost:<port> ./scripts/setup-cloudflare.sh`.
 
+If the app is already installed with `install.sh`, the script keeps it and only adds the tunnel.
+
+### Without admin rights
+
+The script needs `sudo`. If you don't have it (for example in the Homebridge UI's Terminal), `cloudflared` can run as your own user instead. Do step 3 first, then:
+
+1. Download the `cloudflared` binary for your machine from [Cloudflare's releases](https://github.com/cloudflare/cloudflared/releases) into `~/.homebridge-tunnel`, check its checksum and make it executable.
+2. In that folder, run `./cloudflared tunnel login`, then `./cloudflared tunnel create --credentials-file ~/.homebridge-tunnel/credentials.json homebridge-bridge`.
+3. Write a `config.yml` there with the tunnel name, the full path of `credentials.json`, and an ingress rule from `bridge.modcaststudios.app` to `http://127.0.0.1:8582`. If the app serves HTTPS, use `https://` and add `noTLSVerify: true` under `originRequest`. End the list with `- service: http_status:404`.
+4. Start `./cloudflared tunnel --config config.yml run` from an `@reboot` line in your crontab.
+5. Run `./cloudflared tunnel route dns homebridge-bridge bridge.modcaststudios.app`.
+
+There is no `cloudflared` service to check in this setup. Use `~/.homebridge-tunnel/cloudflared tunnel info homebridge-bridge` instead.
+
 ## 3. Lock it down with Cloudflare Access (don't skip this)
 
 Without this, anyone on the internet can reach the page that opens your garage, and only your Homebridge password stops them.
