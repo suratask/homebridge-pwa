@@ -6,13 +6,18 @@ An installable web app for your iPhone (or any phone) that manages your Homebrid
 - **Home:** status summary, server CPU, memory and uptime, favorite accessories (in your order and with your names), Restart / Sign out, and a control card for each garage door if you have one (open/close, light, remote lock, obstruction warning, how long it has been open).
 - **Accessories:** every accessory grouped by **room** or by **type** (Lights, Power, Climate, Doors & Locks, Sensors, Media), with collapsible sections, search, and a status summary ("3 lights on", "Front Door unlocked", "Inside 70°") that filters when tapped. Tap a tile to switch it.
   - **Long-press** (or right-click) a tile for full controls: brightness, fan speed, blinds position, thermostat target, lock, plus every reading.
-  - **Edit** to organize: rename accessories, move them to other rooms (or new ones), hide the ones you never use, add favorites, drag tiles into order (arrow keys work on the grip too), and rename or reorder rooms. Your arrangement is saved on each device.
+  - **Edit** to organize: rename accessories, move them to other rooms (or new ones), hide the ones you never use, add favorites, drag tiles into order (arrow keys work on the grip too), and rename or reorder rooms. Your arrangement is the same on every device you sign in on.
+  - **Asks first** before sounding a siren, unlocking, opening a garage door or changing the alarm.
+  - **Remote** for TVs that offer one (including Echo Shows through a plugin), and arm/disarm for security systems. Anyone signed in to the app can use these.
 - **Add to Apple Home:** the QR button on Accessories lists every bridge, TV and camera that isn't in Apple Home yet, with its QR code and setup code. On an iPhone or iPad, a button opens the Home app directly. Needs a Homebridge administrator account.
-- **Plugins:** installed plugins, one-tap updates with live output, and a search for new plugins.
-- **Logs:** live log stream with Garage / Warnings / Errors filters, search, pause, and share.
+- **Activity:** doors, locks, motion, alarms, low batteries and stopped plugins, for up to 30 days. Sensors are read every 15 seconds, so very short events can be missed.
+- **Notifications:** garage left open, low battery, plugin stopped. Turn them on per device under *Home → ⋯ → Notifications*. On iPhone this needs the app on your Home Screen and opened over HTTPS. They are not a replacement for your smoke, CO or burglar alarm.
+- **Backup:** saves Homebridge's own backup file to your device. It contains the passwords your plugins use.
+- **Plugins:** installed plugins, one-tap updates with live output, status and restart for plugins that run on their own bridge, and a search for new plugins.
+- **Logs:** live log stream, filtered by plugin, Warnings or Errors, with search, pause, download and share.
 - **Demo mode:** "Try the demo" on the sign-in screen runs the whole app on sample data.
 
-While a garage door is open, the installed app's Home Screen icon shows a badge.
+While a garage door is open, the installed app's Home Screen icon shows a badge. A contact sensor with "garage" in its name counts too.
 
 ## Requirements
 
@@ -56,6 +61,8 @@ The included server hosts the app and passes API calls to the Homebridge UI, so 
 |---|---|---|
 | `HOMEBRIDGE_URL` | `http://localhost:8581` | Where the Homebridge UI is |
 | `PORT` | `8582` | Port for this app |
+| `HB_STORAGE` | – | Folder with Homebridge's `config.json`. Needed for activity and notifications; only the bridge names and ports are used |
+| `DATA_DIR` | `./data` | Where layouts, activity and notification settings are kept |
 | `TLS_CERT`, `TLS_KEY` | – | Certificate and key files, to serve over HTTPS |
 | `TLS_PFX`, `TLS_PASSPHRASE` | – | Or a .pfx/.p12 certificate bundle |
 
@@ -110,6 +117,8 @@ HOMEBRIDGE_URL=http://192.168.1.20:8581 npm run dev
 
 Vite serves the app with hot reload and passes `/api` and `/socket.io` to your Homebridge UI. Run `npm run icons` to re-render the PNG icons from `public/icons/icon.svg` (needs Playwright).
 
+`npm test` runs the tests (after `npm run build`). `npm run release` builds, tests and packs the bundle that `install.sh` downloads; it stops if a test fails.
+
 ## How it works
 
 | File | Purpose |
@@ -118,13 +127,17 @@ Vite serves the app with hot reload and passes `/api` and `/socket.io` to your H
 | `src/demo.ts` | Pretend server for demo mode |
 | `src/accessory.ts` | How each accessory type is described, shown and switched |
 | `src/organizer.ts` | Rooms, types, custom names, order, hidden items, favorites and the status summary |
-| `src/useAccessories.ts` | Polling, faster while a door moves, with changes shown instantly |
+| `src/useAccessories.ts` | Live changes from Homebridge, with polling as a fallback |
 | `src/screens/*` | Home, Accessories, Plugins, Logs, sign-in |
+| `src/sync.ts` | Keeps the arrangement the same on every device |
+| `src/push.ts`, `public/push-sw.js` | Notifications on the device |
 | `server/server.mjs` | Dependency-free static server with an API and WebSocket proxy |
+| `server/app-api.mjs` | Layout, activity and notification settings. Every request is checked against your Homebridge sign-in |
+| `server/watch.mjs`, `server/hap.mjs` | Reads sensors from Homebridge on the same machine, for activity and notifications |
+| `server/push.mjs` | Web Push encryption and signing |
 
 ## What a web app can't do (compared with a native app)
 
 - **No widgets, Live Activities or Dynamic Island.** iOS only allows these for native apps.
-- **No "door left open" push alerts yet.** iOS supports Web Push for installed web apps, but it needs a small push service. That could be added later.
 - **No Stop button.** HomeKit has no stop command for garage doors. Pressing the button while the door moves reverses it instead.
 - **New plugins are installed from the Homebridge UI.** This app updates the ones you have.

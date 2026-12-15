@@ -1,15 +1,15 @@
 import type { ComponentChildren } from 'preact';
-import { useEffect, useRef } from 'preact/hooks';
+import { useContext, useEffect, useRef } from 'preact/hooks';
+import { MessageCtx } from '../message';
 
 /** A bottom sheet built on <dialog>, so focus and the Escape key work for free. */
-export function Sheet({ title, onClose, children, locked = false }: {
+export function Sheet({ title, onClose, children }: {
   title: string;
   onClose: () => void;
   children: ComponentChildren;
-  /** While true the sheet cannot be dismissed (for example during an update). */
-  locked?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const message = useContext(MessageCtx);
   const downOnBackdrop = useRef(false);
   useEffect(() => {
     const d = ref.current!;
@@ -18,12 +18,12 @@ export function Sheet({ title, onClose, children, locked = false }: {
   }, []);
   return (
     <dialog ref={ref} class="sheet" aria-label={title}
-      onCancel={(e) => { e.preventDefault(); if (!locked) onClose(); }}
+      onCancel={(e) => { e.preventDefault(); onClose(); }}
       onPointerDown={(e) => { downOnBackdrop.current = e.target === ref.current; }}
       onClick={(e) => {
         // Only a tap that starts and ends outside the sheet closes it, so the finger lifted
         // after a long-press (which opened the sheet) doesn't close it straight away.
-        if (e.target === ref.current && downOnBackdrop.current && !locked) onClose();
+        if (e.target === ref.current && downOnBackdrop.current) onClose();
         downOnBackdrop.current = false;
       }}>
       <div class="sheet-body">
@@ -31,6 +31,7 @@ export function Sheet({ title, onClose, children, locked = false }: {
         <h2>{title}</h2>
         {children}
       </div>
+      {message && <div class="toast" role="status">{message}</div>}
     </dialog>
   );
 }

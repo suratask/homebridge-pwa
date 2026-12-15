@@ -11,6 +11,7 @@ export default defineConfig({
     preact(),
     VitePWA({
       registerType: 'autoUpdate',
+      injectRegister: false, // src/update.ts does it, to offer the new version instead of reloading by itself
       // Cloudflare Access only lets requests through with its sign-in cookie,
       // so the manifest must be fetched with credentials or Add to Home Screen breaks.
       useCredentials: true,
@@ -22,7 +23,6 @@ export default defineConfig({
         theme_color: '#000000',
         background_color: '#000000',
         display: 'standalone',
-        orientation: 'portrait',
         start_url: '/',
         icons: [
           { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' },
@@ -31,9 +31,13 @@ export default defineConfig({
         ]
       },
       workbox: {
+        skipWaiting: true,
+        clientsClaim: true,
+        importScripts: ['/push-sw.js'],
+        globIgnores: ['push-sw.js'],
         // Cache the app shell only. Live data (/api, /socket.io) always goes to the network.
         // /reauth always goes to the network, so Cloudflare Access can show its sign-in page.
-        navigateFallbackDenylist: [/^\/api\//, /^\/socket\.io\//, /^\/reauth/, /^\/cdn-cgi\//],
+        navigateFallbackDenylist: [/^\/api\//, /^\/app\//, /^\/socket\.io\//, /^\/reauth/, /^\/cdn-cgi\//],
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}']
       }
     })

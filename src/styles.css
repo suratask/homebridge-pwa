@@ -203,7 +203,7 @@ div.tile-main { cursor: default; }
 .tabbar {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
   height: calc(var(--tab-h) + env(safe-area-inset-bottom)); padding: 6px 8px env(safe-area-inset-bottom);
-  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
   background: rgba(28, 28, 30, .86); backdrop-filter: saturate(180%) blur(20px); -webkit-backdrop-filter: saturate(180%) blur(20px);
   border-top: 1px solid var(--line);
 }
@@ -373,6 +373,32 @@ button.pair-row:focus-visible { outline-offset: -2px; }
 .icon-btn { width: 40px; min-height: 40px; padding: 0; border-radius: 10px; background: var(--card-2); }
 .sheet .stepper .btn.round { width: 52px; justify-content: center; }
 .sheet .icon-btn { width: 40px; justify-content: center; }
+
+/* Remote, alarm, notes, activity */
+.remote { display: flex; flex-direction: column; gap: 10px; }
+.remote-row, .alarm-modes { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; }
+.sheet .remote-row .btn { min-height: 56px; justify-content: center; background: var(--card-2); }
+.sheet .alarm-modes .btn { min-height: 56px; padding: 0 6px; justify-content: center; }
+.alarm-modes .btn.on { background: #f2f2f7; color: #000; }
+.remote-pad { display: grid; grid-template: repeat(3, 56px) / repeat(3, 72px); gap: 8px; justify-content: center; }
+.sheet .remote-pad .btn { padding: 0; justify-content: center; }
+.remote-pad .up { grid-area: 1 / 2; } .remote-pad .left { grid-area: 2 / 1; } .remote-pad .ok { grid-area: 2 / 2; }
+.remote-pad .right { grid-area: 2 / 3; } .remote-pad .down { grid-area: 3 / 2; }
+.remote-pad .up svg { transform: rotate(-90deg); } .remote-pad .left svg { transform: rotate(180deg); } .remote-pad .down svg { transform: rotate(90deg); }
+.note { display: flex; gap: 10px; padding: 12px 14px; border-radius: 14px; background: rgba(255, 159, 10, .14); font-size: 14px; }
+.note svg { flex-shrink: 0; color: var(--orange); }
+.units { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 6px 0 16px; border-radius: 14px; background: var(--card-2); font-weight: 600; }
+.units .chip { padding: 0 12px; }
+.units .chip.selected { background: #fff; }
+select.chip { -webkit-appearance: none; appearance: none; max-width: 190px; color: var(--text); text-overflow: ellipsis; }
+select.chip.selected { color: #000; }
+.update-ready { align-self: stretch; }
+.events { list-style: none; margin: 0; padding: 0; }
+.event { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 8px 14px; font-size: 15px; }
+.event + .event { border-top: 1px solid var(--line); }
+.event > svg { color: var(--muted); flex-shrink: 0; }
+.event-name { font-weight: 600; }
+.event time { white-space: nowrap; }
 
 /* ---- Wider windows ----
    Phones get the single column above. From 700px, tiles and lists fill the width with as many

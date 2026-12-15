@@ -2,7 +2,7 @@
 
 import { foldDevices } from './devices';
 import type { Pairing } from './pairing';
-import { DoorState, type Accessory, type Backend, type Plugin, type ServerStatus } from './api';
+import { DoorState, type Accessory, type Backend, type Bridge, type Plugin, type ServerStatus } from './api';
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const t = () => new Date().toLocaleTimeString([], { hour12: false });
@@ -11,9 +11,15 @@ const C = { reset: '\x1b[0m', yellow: '\x1b[33m', red: '\x1b[31m', cyan: '\x1b[3
 export class DemoApi implements Backend {
   readonly demo = true;
   readonly host = 'Demo server';
+  readonly user = 'demo';
   private started = Date.now() - 535_000_000;
   private listeners = new Set<(s: string) => void>();
   private doorTimer?: ReturnType<typeof setTimeout>;
+
+  private hueRestarted = 0;
+  private events = ([[4, 'motion', 'Driveway', 'Motion'], [31, 'garage', 'Garage Door', 'Closed'], [38, 'garage', 'Garage Door', 'Open'], [95, 'lock', 'Front Door', 'Locked'],
+    [1500, 'contact', 'Back Door', 'Opened'], [1620, 'battery', 'Back Door', 'Battery low'], [2900, 'plugin', 'TP-Link', 'Stopped']] as const)
+    .map(([min, kind, name, text]) => ({ t: Date.now() - min * 60_000, kind, name, text }));
 
   private items: Accessory[] = [
     { id: 'garage', name: 'Garage Door', type: 'GarageDoorOpener', room: 'Garage', writable: ['TargetDoorState', 'LockTargetState'],
@@ -23,7 +29,11 @@ export class DemoApi implements Backend {
     { id: 'door', name: 'Front Door', type: 'LockMechanism', room: 'Outside', writable: ['LockTargetState'], values: { LockCurrentState: 1, LockTargetState: 1 } },
     { id: 'drive', name: 'Driveway', type: 'MotionSensor', room: 'Outside', writable: [], values: { MotionDetected: false } },
     { id: 'lamp', name: 'Floor Lamp', type: 'Lightbulb', room: 'Living Room', writable: ['On', 'Brightness'], values: { On: true, Brightness: 45 } },
-    { id: 'tv', name: 'TV', type: 'Switch', room: 'Living Room', writable: ['On'], values: { On: false } },
+    { id: 'tv', name: 'TV', type: 'Television', room: 'Living Room', device: 'tv', writable: ['Active', 'RemoteKey'], values: { Active: 0 } },
+    { id: 'tv-s', name: 'TV Speaker', type: 'TelevisionSpeaker', room: 'Living Room', device: 'tv', writable: ['VolumeSelector'], values: {} },
+    { id: 'echo', name: 'Kitchen Echo Show', type: 'Television', room: 'Kitchen', device: 'echo', model: 'Echo Show with Fire TV', writable: ['Active', 'RemoteKey'], values: { Active: 0 } },
+    { id: 'echo-s', name: 'Kitchen Echo Speaker', type: 'TelevisionSpeaker', room: 'Kitchen', device: 'echo', writable: ['VolumeSelector'], values: {} },
+    { id: 'siren', name: 'Patio Siren', type: 'Switch', room: 'Outside', writable: ['On'], values: { On: false } },
     { id: 'thermo', name: 'Thermostat', type: 'Thermostat', room: 'Living Room', writable: ['TargetTemperature'],
       values: { CurrentTemperature: 20.5, TargetTemperature: 21, CurrentHeatingCoolingState: 1 } },
     { id: 'fan', name: 'Ceiling Fan', type: 'Fan', room: 'Bedroom', writable: ['On', 'RotationSpeed'], values: { On: false, RotationSpeed: 40 } },
@@ -34,7 +44,7 @@ export class DemoApi implements Backend {
     { id: 'backdoor-b', name: 'Back Door', type: 'Battery', room: 'Kitchen', writable: [], device: 'backdoor', values: { BatteryLevel: 12, StatusLowBattery: 1 } },
     { id: 'smoke', name: 'Smoke Alarm', type: 'SmokeSensor', room: 'Kitchen', writable: [], values: { SmokeDetected: 0, StatusFault: 0 } },
     { id: 'air', name: 'Air Quality', type: 'AirQualitySensor', room: 'Living Room', writable: [], values: { AirQuality: 2 } },
-    { id: 'alarm', name: 'Alarm', type: 'SecuritySystem', room: 'Outside', writable: [], values: { SecuritySystemCurrentState: 0, SecuritySystemTargetState: 0 } },
+    { id: 'alarm', name: 'Alarm', type: 'SecuritySystem', room: 'Outside', writable: ['SecuritySystemTargetState'], values: { SecuritySystemCurrentState: 0, SecuritySystemTargetState: 0 } },
     { id: 'humid', name: 'Humidity', type: 'HumiditySensor', room: 'Bedroom', writable: [], values: { CurrentRelativeHumidity: 44 } },
     { id: 'pendant', name: 'Pendant Lights', type: 'Lightbulb', room: 'Kitchen', writable: ['On', 'Brightness'], values: { On: true, Brightness: 100 } },
     { id: 'kettle', name: 'Kettle', type: 'Outlet', room: 'Kitchen', writable: ['On'], values: { On: false } }
@@ -70,6 +80,7 @@ export class DemoApi implements Backend {
     if (!a) throw new Error('Accessory not found');
     a.values[characteristic] = value;
     if (a.type === 'LockMechanism' || characteristic === 'LockTargetState') a.values.LockCurrentState = value;
+    if (characteristic === 'SecuritySystemTargetState') a.values.SecuritySystemCurrentState = value;
     if (characteristic === 'TargetPosition') a.values.CurrentPosition = value;
     if (characteristic === 'Brightness' || characteristic === 'RotationSpeed') a.values.On = true;
     if (characteristic === 'TargetDoorState') this.moveDoor(a, value as number);
@@ -128,6 +139,35 @@ export class DemoApi implements Backend {
     await wait(400);
     this.started = Date.now();
     this.log('Homebridge', 'info', 'Restarting Homebridge…');
+  }
+
+  async bridges(): Promise<Bridge[]> {
+    await wait(150);
+    return [
+      { id: 'A1', name: 'Hue Bridge', plugin: 'homebridge-hue', state: Date.now() - this.hueRestarted < 6000 ? 'pending' : 'up' },
+      { id: 'A2', name: 'TP-Link', plugin: 'homebridge-tplink-smarthome', state: 'down' }
+    ];
+  }
+
+  async restartBridge() {
+    await wait(300);
+    this.hueRestarted = Date.now();
+  }
+
+  async backup() {
+    await wait(800);
+    return new File(['Sample file from the demo, not a real backup.'], 'demo-backup.txt', { type: 'text/plain' });
+  }
+
+  watchAccessories() { return () => {}; }
+
+  async app<T>(method: string, path: string): Promise<T> {
+    await wait(150);
+    if (path === '/app/activity') {
+      if (method === 'DELETE') this.events = [];
+      return { events: this.events, problem: null } as T;
+    }
+    throw new Error("The demo can't do this.");
   }
 
   tailLog(onData: (s: string) => void) {

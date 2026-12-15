@@ -1,0 +1,103 @@
+// Rules from the app's own code.
+import { after, before, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'vite';
+
+const memory = new Map();
+Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: (k) => memory.get(k) ?? null, setItem: (k, v) => memory.set(k, String(v)), removeItem: (k) => memory.delete(k) } });
+let vite, acc, dev, pair, org, sync;
+before(async () => {
+  vite = await createServer({ configFile: false, logLevel: 'error', server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', optimizeDeps: { noDiscovery: true } });
+  const load = (f) => vite.ssrLoadModule(`/src/${f}.ts`);
+  acc = await load('accessory'); dev = await load('devices'); pair = await load('pairing'); org = await load('organizer'); sync = await load('sync');
+});
+after(() => vite.close());
+
+const a = (id, type, o = {}) => ({ id, name: id, type, room: 'R', values: {}, writable: [], ...o });
+
+test('sirens, unlocking, opening and the alarm ask first; the opposite does not', () => {
+  const q = (x, c, v) => !!acc.confirmation(x, c, v);
+  const siren = a('Patio Siren', 'Switch');
+  assert.ok(q(siren, 'On', true)); assert.ok(!q(siren, 'On', false));
+  assert.ok(q({ ...a('Noise', 'Switch'), originalName: 'Patio Siren' }, 'On', true), 'also after renaming it');
+  assert.ok(!q(a('Lamp', 'Lightbulb'), 'On', true));
+  const lock = a('Front', 'LockMechanism');
+  assert.ok(q(lock, 'LockTargetState', 0)); assert.ok(!q(lock, 'LockTargetState', 1));
+  const garage = a('Garage', 'GarageDoorOpener');
+  assert.ok(q(garage, 'TargetDoorState', 0)); assert.ok(!q(garage, 'TargetDoorState', 1));
+  for (const mode of [0, 1, 2, 3]) assert.ok(q(a('Alarm', 'SecuritySystem'), 'SecuritySystemTargetState', mode));
+});
+
+test('a garage with only a door sensor counts as open', () => {
+  assert.ok(acc.isOpenGarage(a('Garage Door', 'ContactSensor', { values: { ContactSensorState: 1 } })));
+  assert.ok(!acc.isOpenGarage(a('Garage Door', 'ContactSensor', { values: { ContactSensorState: 0 } })));
+  assert.ok(!acc.isOpenGarage(a('Back Door', 'ContactSensor', { values: { ContactSensorState: 1 } })));
+});
+
+test('each TV is one tile that opens a remote and knows its volume buttons', () => {
+  const tv = (d) => [a(`${d}tv`, 'Television', { device: d, writable: ['Active', 'RemoteKey'] }), a(`${d}sp`, 'TelevisionSpeaker', { device: d, writable: ['VolumeSelector'] }), a(`${d}in`, 'InputSource', { device: d })];
+  const list = dev.foldDevices([...tv('A'), ...tv('B')]);
+  assert.deepEqual(list.map((x) => [x.id, x.volumeId]), [['Atv', 'Asp'], ['Btv', 'Bsp']]);
+  assert.equal(acc.tapAction(list[0]), null);
+  assert.equal(dev.foldDevices([a('i', 'InputSource', { device: 'C' })]).length, 1);
+});
+
+test('setup codes: paired, empty and stale entries', () => {
+  const r = (id, o = {}) => ({ _id: id, _username: id, displayName: id, pincode: '111-22-333', _setupCode: 'X-HM://0023ABCDEWXYZ', _category: 'bridge', ...o });
+  const raw = [r('AA', { name: 'Dreo' }), r('BB', { name: 'Echo Show', _isPaired: true }), r('CC', { name: 'SwitchBot' }), r('DD', { _category: 'television', displayName: 'Office Echo 395F', _isExternal: true }),
+    r('EE', { _category: 'ip_camera', displayName: 'Old cam', _isExternal: true }), r('FF', { _couldBeStale: true }), r('GG', { pincode: undefined })];
+  const p = pair.toPairings(raw, new Map([['AA', 2], ['DD', 1]]));
+  assert.deepEqual(p.map((x) => x.name), ['Dreo', 'Echo Show', 'Office Echo 395F', 'SwitchBot']);
+  assert.deepEqual(p.filter(pair.isEmpty).map((x) => x.name), ['Echo Show', 'SwitchBot']);
+});
+
+const L = (o = {}) => ({ names: {}, rooms: {}, renamedRooms: {}, roomOrder: [], order: [], hidden: [], favorites: [], ...o });
+
+test('changes made on two devices at once are combined', () => {
+  const base = L({ names: { a: 'A', b: 'B' }, hidden: ['x'], favorites: ['p', 'q'] });
+  const mine = L({ names: { a: 'Mine', b: 'B' }, hidden: ['x', 'y'], favorites: ['q'] });
+  const theirs = L({ names: { a: 'A', c: 'C' }, hidden: ['x', 'z'], favorites: ['p', 'q', 'r'] });
+  const m = sync.merge(base, mine, theirs);
+  assert.deepEqual(m.names, { a: 'Mine', c: 'C' });
+  assert.deepEqual(m.hidden.sort(), ['x', 'y', 'z']);
+  assert.deepEqual(m.favorites, ['q', 'r']);
+});
+
+test('syncing: upload, download, combine, and ask when two devices already differ', async () => {
+  globalThis.document ??= { hidden: false, addEventListener() {}, removeEventListener() {} };
+  let saved = { rev: 0 };
+  const api = { app: async (m, p, b) => {
+    if (m === 'GET') return structuredClone(saved);
+    if (b.rev !== saved.rev) throw new Error('409 Conflict');
+    return structuredClone(saved = { rev: saved.rev + 1, layout: structuredClone(b.layout) });
+  } };
+  const settle = (ms = 30) => new Promise((r) => setTimeout(r, ms));
+  let state;
+  const start = async () => { const s = sync.startSync(api, 'ann', (x) => { state = x; }); await settle(); return s; };
+
+  // Nothing arranged yet: nothing is uploaded.
+  let s = await start();
+  assert.equal(saved.rev, 0);
+  org.updateLayout(() => ({ names: { a: 'Lamp' } }));
+  await settle(1000);
+  assert.deepEqual(saved.layout.names, { a: 'Lamp' });
+  // Another device changed something.
+  saved = { rev: saved.rev + 1, layout: { ...saved.layout, hidden: ['z'] } };
+  org.updateLayout(() => ({ favorites: ['f'] }));
+  await settle(1000);
+  assert.deepEqual([org.getLayout().hidden, saved.layout.favorites, saved.layout.hidden], [['z'], ['f'], ['z']]);
+  s.stop();
+
+  // A device with its own arrangement joins.
+  for (const [pick, names] of [['theirs', { a: 'Lamp' }], ['mine', { a: 'Other' }]]) {
+    memory.delete('hb.sync');
+    org.updateLayout(() => ({ names: { a: 'Other' } }));
+    s = await start();
+    assert.equal(state.status, 'choose');
+    assert.deepEqual(saved.layout.names, { a: 'Lamp' });
+    s.choose(pick, state.theirs);
+    await settle();
+    assert.deepEqual([org.getLayout().names, saved.layout.names], [names, names]);
+    s.stop();
+  }
+});

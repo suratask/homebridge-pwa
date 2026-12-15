@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'preact/hooks';
-import { airWords, alarmWords, batteryText, describe, iconFor, isAlert, isOn, tapAction } from '../accessory';
+import { airWords, alarmWords, batteryText, describe, hasRemote, iconFor, isAlert, isEchoShow, isOn, tapAction } from '../accessory';
+import { fahrenheit } from '../units';
+import { useApp } from '../context';
 import { toggle, updateLayout, type Arranged } from '../organizer';
 import { Icon } from './Icon';
+import { Remote } from './Remote';
 import { Sheet } from './Sheet';
 
 interface Props {
@@ -20,7 +23,6 @@ const actionLabel = (a: Arranged) => {
   }
 };
 
-const fahrenheit = () => navigator.language === 'en-US';
 const showTemp = (c: number) => (fahrenheit() ? `${Math.round(c * 9 / 5 + 32)}°F` : `${c.toFixed(1)}°C`);
 const words = (s: string) => s.replace(/([a-z])([A-Z])/g, '$1 $2');
 
@@ -55,11 +57,12 @@ function Slider({ label, value, min = 0, max = 100, step = 1, unit = '%', onComm
 }
 
 export function AccessorySheet({ a, rooms, set, onClose }: Props) {
+  const { synced } = useApp();
   const [name, setName] = useState(a.name);
   const [newRoom, setNewRoom] = useState<string | null>(null);
   const w = a.writable;
   const action = tapAction(a);
-  const shownControls = new Set(['On', 'Active', 'Brightness', 'RotationSpeed', 'TargetPosition', 'TargetTemperature', 'TargetDoorState', 'LockTargetState']);
+  const shownControls = new Set(['On', 'Active', 'Brightness', 'RotationSpeed', 'TargetPosition', 'TargetTemperature', 'TargetDoorState', 'LockTargetState', 'RemoteKey', 'SecuritySystemTargetState', 'ActiveIdentifier', 'ConfiguredName']);
   const readings = Object.entries(a.values).filter(([k]) => (!shownControls.has(k) || !w.includes(k)) && k !== 'StatusLowBattery');
 
   const saveName = () => {
@@ -111,6 +114,17 @@ export function AccessorySheet({ a, rooms, set, onClose }: Props) {
           <Icon name={a.type === 'LockMechanism' ? (a.values.LockCurrentState === 1 ? 'unlock' : 'lock') : 'power'} size={22} />
           {actionLabel(a)}
         </button>
+      )}
+
+      {hasRemote(a) && <Remote a={a} simple={isEchoShow(a)} set={set} />}
+
+      {a.type === 'SecuritySystem' && w.includes('SecuritySystemTargetState') && (
+        <div class="alarm-modes" role="group" aria-label="Alarm">
+          {([[3, 'Off'], [0, 'Home'], [1, 'Away'], [2, 'Night']] as const).map(([mode, label]) => {
+            const active = Number(a.values.SecuritySystemTargetState) === mode;
+            return <button key={mode} class={`btn${active ? ' on' : ''}`} aria-pressed={active} onClick={() => { if (!active || isAlert(a)) set(a, 'SecuritySystemTargetState', mode); }}>{label}</button>;
+          })}
+        </div>
       )}
 
       {w.includes('Brightness') && typeof a.values.Brightness === 'number' && (
@@ -181,7 +195,7 @@ export function AccessorySheet({ a, rooms, set, onClose }: Props) {
             <button role="switch" aria-checked={a.hidden} aria-labelledby={`hide-${a.id}`} class="switch" onClick={() => toggle('hidden', a.id)} />
           </div>
         </div>
-        <p class="muted small">Names, rooms and order are saved on this device.</p>
+        <p class="muted small">{synced ? 'Names, rooms and order are shared with your other devices.' : 'Names, rooms and order are saved on this device.'}</p>
       </div>
     </Sheet>
   );

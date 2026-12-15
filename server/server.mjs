@@ -5,6 +5,8 @@
 //   HOMEBRIDGE_URL  Homebridge UI address           default http://localhost:8581
 //   PORT            port this server listens on     default 8582
 //   HOST            address to listen on            default 0.0.0.0
+//   DATA_DIR        where layouts, activity and notification settings are kept   default ./data
+//   HB_STORAGE      folder with Homebridge's config.json; without it there is no activity or notifications
 //   TLS_CERT, TLS_KEY  paths to a certificate and key, to serve over HTTPS,
 //   or TLS_PFX (and TLS_PASSPHRASE) for a .pfx/.p12 bundle.
 //                   iPhones only install the app with offline support over HTTPS.
@@ -16,6 +18,9 @@ import tls from 'node:tls';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { AppApi } from './app-api.mjs';
+import { Store } from './store.mjs';
+import { Watcher } from './watch.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'dist');
 const target = new URL(process.env.HOMEBRIDGE_URL ?? 'http://localhost:8581');
@@ -71,7 +76,7 @@ function serveStatic(req, res) {
   if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) file = path.join(root, 'index.html'); // app routes
   const ext = path.extname(file);
   const name = path.basename(file);
-  const cache = name === 'sw.js' || name === 'index.html' || ext === '.webmanifest'
+  const cache = name === 'sw.js' || name === 'push-sw.js' || name === 'index.html' || ext === '.webmanifest'
     ? 'no-cache'
     : file.includes(`${path.sep}assets${path.sep}`) ? 'public, max-age=31536000, immutable' : 'public, max-age=3600';
   res.writeHead(200, {
@@ -83,7 +88,32 @@ function serveStatic(req, res) {
   else fs.createReadStream(file).pipe(res);
 }
 
-const handler = (req, res) => (isProxied(req.url) ? proxy(req, res) : serveStatic(req, res));
+/** Asks the Homebridge UI whether a sign-in is still valid. */
+const verify = (token) => new Promise((resolve, reject) => {
+  const q = (secureTarget ? https : http).get({
+    hostname: target.hostname, port: targetPort, path: '/api/auth/check', rejectUnauthorized: false, timeout: 8000,
+    headers: { host: target.host, authorization: `Bearer ${token}` }
+  }, (r) => {
+    r.resume();
+    if (r.statusCode === 200) resolve(true);
+    else if (r.statusCode === 401 || r.statusCode === 403) resolve(false);
+    else reject(new Error(`HTTP ${r.statusCode}`));
+  });
+  q.on('timeout', () => q.destroy(new Error('timeout'))).on('error', reject);
+});
+
+const store = new Store(process.env.DATA_DIR ?? path.resolve(root, '..', 'data'));
+const appApi = new AppApi({ store, verify });
+if (process.env.HB_STORAGE) {
+  appApi.watcher = new Watcher({ configFile: path.join(process.env.HB_STORAGE, 'config.json'), store, notify: (wants, payload) => { appApi.notify(wants, payload).catch((e) => console.error(`Notification failed: ${e.message}`)); } });
+  appApi.watcher.start();
+}
+
+const handler = (req, res) => {
+  if (isProxied(req.url)) proxy(req, res);
+  else if (req.url.startsWith('/app/')) appApi.handle(req, res);
+  else serveStatic(req, res);
+};
 
 const tlsOptions = process.env.TLS_PFX
   ? { pfx: fs.readFileSync(process.env.TLS_PFX), passphrase: process.env.TLS_PASSPHRASE || undefined }

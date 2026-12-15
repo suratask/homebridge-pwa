@@ -107,11 +107,17 @@ step "Installing to $INSTALL_DIR"
 $SUDO mkdir -p "$INSTALL_DIR"
 $SUDO rm -rf "$INSTALL_DIR/dist" "$INSTALL_DIR/server"
 $SUDO cp -r "$APP_DIR/dist" "$APP_DIR/server" "$INSTALL_DIR/"
-$SUDO chmod -R a+rX "$INSTALL_DIR"
+$SUDO chmod -R a+rX "$INSTALL_DIR/dist" "$INSTALL_DIR/server"
+# Layouts, activity and notification settings live here and survive updates.
+$SUDO mkdir -p "$INSTALL_DIR/data"
+$SUDO chmod 700 "$INSTALL_DIR/data"
+[ -n "$USER_MODE" ] || $SUDO chown "$RUN_USER" "$INSTALL_DIR/data"
 
 {
   echo "PORT=$PORT"
   echo "HOST=0.0.0.0"
+  echo "DATA_DIR=\"$INSTALL_DIR/data\""
+  echo "HB_STORAGE=\"$HB_STORAGE\""
   echo "$SETTINGS"
 } | $SUDO tee "$ENV_FILE" >/dev/null
 $SUDO chmod 600 "$ENV_FILE"

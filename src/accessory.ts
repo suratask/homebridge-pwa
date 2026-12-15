@@ -2,6 +2,7 @@
 
 import { DoorState, type Accessory } from './api';
 import type { IconName } from './components/Icon';
+import { degrees } from './units';
 
 export function iconFor(a: Accessory): IconName {
   switch (a.type) {
@@ -58,7 +59,30 @@ export function doorState(a: Accessory): number {
   return typeof v === 'number' ? v : DoorState.CLOSED;
 }
 
+/** Garage doors, including ones that only have a door sensor. */
+export const isOpenGarage = (a: Accessory) => (a.type === 'GarageDoorOpener' ? doorState(a) !== DoorState.CLOSED
+  : a.type === 'ContactSensor' && /garage/i.test(a.name) && a.values.ContactSensorState === 1);
+
+export const hasRemote = (a: Accessory) => a.type === 'Television' && a.writable.includes('RemoteKey');
+/** Amazon doesn't say whether these are on, so the app doesn't pretend to know. */
+export const isEchoShow = (a: Accessory) => a.type === 'Television' && a.model === 'Echo Show with Fire TV';
+
+/** The question to ask before a change that could be dangerous or loud by mistake, or null. */
+export function confirmation(a: Accessory & { originalName?: string }, characteristic: string, value: unknown): { title: string; action: string } | null {
+  if (characteristic === 'TargetDoorState' && value === DoorState.OPEN) return { title: `Open ${a.name}?`, action: 'Open' };
+  if (characteristic === 'LockTargetState' && value === 0 && a.type === 'GarageDoorOpener') return { title: `Let remotes open ${a.name}?`, action: 'Unlock remotes' };
+  if (characteristic === 'LockTargetState' && value === 0) return { title: `Unlock ${a.name}?`, action: 'Unlock' };
+  if (characteristic === 'SecuritySystemTargetState') {
+    return value === 3 ? { title: 'Turn off the alarm?', action: 'Turn off' } : { title: `Set the alarm to ${alarmWords[Number(value)].replace('Armed · ', '')}?`, action: 'Set alarm' };
+  }
+  if ((characteristic === 'On' || characteristic === 'Active') && value && /siren|panic/i.test(`${a.name} ${a.originalName ?? ''}`)) {
+    return { title: `Sound ${a.name}?`, action: 'Sound it' };
+  }
+  return null;
+}
+
 export function describe(a: Accessory): string {
+  if (isEchoShow(a)) return 'Remote';
   const v = a.values;
   if (detectors[a.type]) return describeDetector(a, detectors[a.type]);
   switch (a.type) {
@@ -102,6 +126,7 @@ export function batteryText(a: Accessory): string | null {
 /** Whether the tile should look "lit". */
 export function isOn(a: Accessory): boolean {
   const v = a.values;
+  if (isEchoShow(a)) return false;
   switch (a.type) {
     case 'GarageDoorOpener': return doorState(a) !== DoorState.CLOSED;
     case 'LockMechanism': return v.LockCurrentState === 1;
@@ -117,6 +142,7 @@ export function isOn(a: Accessory): boolean {
 /** The change a tap makes, or null if the accessory cannot be switched from a tile. */
 export function tapAction(a: Accessory): { characteristic: string; value: unknown } | null {
   const w = a.writable;
+  if (hasRemote(a)) return null; // opens the remote instead: turning some TVs "on" interrupts what is playing
   if (a.type === 'GarageDoorOpener' && w.includes('TargetDoorState')) {
     const s = doorState(a);
     const opening = s === DoorState.CLOSED || s === DoorState.CLOSING || s === DoorState.STOPPED;
@@ -136,8 +162,7 @@ export function tapAction(a: Accessory): { characteristic: string; value: unknow
 function formatTemp(c: unknown): string {
   const n = Number(c);
   if (!Number.isFinite(n)) return '–';
-  const fahrenheit = navigator.language === 'en-US';
-  return fahrenheit ? `${Math.round(n * 9 / 5 + 32)}°` : `${n.toFixed(1)}°`;
+  return degrees(n);
 }
 
 export function formatUptime(sec: number): string {

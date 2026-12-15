@@ -1,22 +1,23 @@
 import { useEffect, useState } from 'preact/hooks';
-import type { Plugin } from '../api';
+import type { Bridge, Plugin } from '../api';
 import { useApp } from '../context';
 import { usePoll } from '../hooks';
 import { Icon } from '../components/Icon';
 import { Sheet } from '../components/Sheet';
-import { stripAnsi } from '../ansi';
+import { showJob, startUpdate, useJob } from '../updateJob';
 
 const tints = ['#B35C00', '#8E44C9', '#2E8B57', '#5856D6', '#0A6BD6', '#C0392B'];
 const tintFor = (name: string) => tints[[...name].reduce((n, c) => n + c.charCodeAt(0), 0) % tints.length];
 const letterFor = (p: Plugin) => p.displayName.replace(/^homebridge[- ]?/i, '').charAt(0).toUpperCase() || 'H';
 
 export function Plugins() {
-  const { api, fail, toast } = useApp();
+  const { api, fail, toast, ask } = useApp();
   const installed = usePoll(() => api.plugins(), 60000, fail);
+  const bridges = usePoll(() => api.bridges(), 5000);
+  const job = useJob();
   const [tab, setTab] = useState<'installed' | 'discover'>('installed');
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<Plugin[] | undefined>(undefined);
-  const [job, setJob] = useState<{ names: string[]; output: string; done: boolean; failed?: string } | null>(null);
 
   useEffect(() => {
     if (tab !== 'discover') return;
@@ -28,21 +29,20 @@ export function Plugins() {
 
   const pending = installed.data?.filter((p) => p.updateAvailable) ?? [];
 
-  const update = async (names: string[]) => {
-    setJob({ names, output: '', done: false });
+  const updating = !!job && !job.done;
+  const update = (names: string[]) => startUpdate(api, names, () => installed.reload());
+
+  const restartBridges = async (p: Plugin, own: Bridge[]) => {
+    if (!(await ask({ title: `Restart ${p.displayName}?`, action: 'Restart', detail: 'Its accessories stop responding for a moment. Everything else keeps running.' }))) return;
     try {
-      for (const name of names) {
-        await api.updatePlugin(name, (text) => setJob((j) => j && { ...j, output: j.output + stripAnsi(text) }));
-      }
-      setJob((j) => j && { ...j, done: true });
-    } catch (e) {
-      setJob((j) => j && { ...j, done: true, failed: e instanceof Error ? e.message : String(e) });
-    }
-    installed.reload();
+      for (const b of own) await api.restartBridge(b.id);
+      toast(`${p.displayName} is restarting…`);
+    } catch (e) { fail(e); }
+    bridges.reload();
   };
 
   const restart = async () => {
-    setJob(null);
+    showJob(false);
     try { await api.restart(); toast('Homebridge is restarting…'); } catch (e) { fail(e); }
   };
 
@@ -64,25 +64,31 @@ export function Plugins() {
                 <div class="banner-title">{pending.length ? `${pending.length} update${pending.length === 1 ? '' : 's'} available` : 'Everything is up to date'}</div>
                 <div class="muted small">{pending.length ? 'Restart Homebridge afterwards' : `${installed.data.length} plugins installed`}</div>
               </div>
-              {pending.length > 0 && <button class="btn pill primary" onClick={() => update(pending.map((p) => p.name))}>Update all</button>}
+              {updating ? <button class="btn pill primary" onClick={() => showJob(true)}>Updating…</button>
+                : pending.length > 0 && <button class="btn pill primary" onClick={() => update(pending.map((p) => p.name))}>Update all</button>}
             </section>
           )}
           <div class="list-label">Installed{installed.data ? ` · ${installed.data.length}` : ''}</div>
           <ul class="card list">
             {installed.data === undefined && [0, 1, 2].map((i) => <li key={i} class="row skeleton-row" />)}
-            {installed.data?.map((p) => (
+            {installed.data?.map((p) => {
+              const own = bridges.data?.filter((b) => b.plugin === p.name) ?? [];
+              const state = own.some((b) => b.state === 'down') ? 'down' : own.some((b) => b.state === 'pending') ? 'pending' : 'up';
+              return (
               <li key={p.name} class="row">
                 <span class="plugin-mark" style={{ background: tintFor(p.name) }} aria-hidden="true">{letterFor(p)}</span>
                 <div class="grow min0">
                   <div class="row-title">{p.name}</div>
                   <div class="row-sub">
-                    <span class="dot ok" aria-hidden="true" />
+                    {own.length > 0 && <><span class={`dot ${state === 'up' ? 'ok' : 'warn'}`} aria-hidden="true" />{{ up: 'Running', pending: 'Starting', down: 'Stopped' }[state]} · </>}
                     {p.updateAvailable ? `v${p.installedVersion} → v${p.latestVersion}` : `v${p.installedVersion ?? '?'}`}
                   </div>
                 </div>
-                {p.updateAvailable && <button class="btn pill" onClick={() => update([p.name])}>Update</button>}
+                {p.updateAvailable && <button class="btn pill" disabled={updating} onClick={() => update([p.name])}>Update</button>}
+                {own.length > 0 && <button class="btn icon-btn" aria-label={`Restart ${p.displayName}`} onClick={() => restartBridges(p, own)}><Icon name="restart" size={18} /></button>}
               </li>
-            ))}
+              );
+            })}
           </ul>
         </>
       )}
@@ -112,13 +118,14 @@ export function Plugins() {
         </>
       )}
 
-      {job && (
-        <Sheet title={job.done ? (job.failed ? 'Update failed' : 'Update finished') : 'Updating…'} locked={!job.done} onClose={() => setJob(null)}>
+      {job?.shown && (
+        <Sheet title={job.done ? (job.failed ? 'Update failed' : 'Update finished') : 'Updating…'} onClose={() => showJob(false)}>
           <div class="muted small">{job.names.join(', ')}</div>
           <pre class="terminal">{job.output || 'Starting…'}</pre>
           {job.failed && <p class="error">{job.failed}</p>}
           {job.done && !job.failed && <button class="btn primary" onClick={restart}>Restart Homebridge</button>}
-          {job.done && <button class="btn" onClick={() => setJob(null)}>{job.failed ? 'Close' : 'Later'}</button>}
+          {job.done && <button class="btn" onClick={() => showJob(false)}>{job.failed ? 'Close' : 'Later'}</button>}
+          {!job.done && <button class="btn" onClick={() => showJob(false)}>Hide and keep updating</button>}
         </Sheet>
       )}
     </>

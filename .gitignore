@@ -2,3 +2,4 @@ node_modules/
 dist/
 *.pem
 release/homebridge-pwa/
+data/

@@ -9,6 +9,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "start": "node server/server.mjs",
+    "test": "node --test test/*.test.mjs",
+    "release": "./scripts/release.sh",
     "icons": "node scripts/make-icons.mjs"
   },
   "engines": {

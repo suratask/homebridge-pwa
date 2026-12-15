@@ -1,16 +1,23 @@
-import { useCallback, useEffect, useMemo, useState } from 'preact/hooks';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { AuthError, HomebridgeApi, tokenStore, type Backend } from './api';
 import { DemoApi } from './demo';
-import { Ctx, type AppContext } from './context';
+import { Ctx, type AppContext, type Question } from './context';
+import { MessageCtx } from './message';
+import { disablePush } from './push';
+import { startSync, type SyncState } from './sync';
+import { useUpdateReady } from './update';
 import { Login } from './screens/Login';
 import { Home } from './screens/Home';
 import { Accessories } from './screens/Accessories';
+import { Activity } from './screens/Activity';
 import { Plugins } from './screens/Plugins';
 import { Logs } from './screens/Logs';
+import { Icon } from './components/Icon';
+import { Sheet } from './components/Sheet';
 import { TabBar, type Tab } from './components/TabBar';
 
 const DEMO_KEY = 'hb.demo';
-const tabs: Tab[] = ['home', 'accessories', 'plugins', 'logs'];
+const tabs: Tab[] = ['home', 'accessories', 'activity', 'plugins', 'logs'];
 
 function initialBackend(): Backend | null {
   if (localStorage.getItem(DEMO_KEY) === '1') return new DemoApi();
@@ -27,6 +34,10 @@ export function App() {
   const [api, setApi] = useState<Backend | null>(initialBackend);
   const [tab, setTab] = useState<Tab>(tabFromHash);
   const [message, setMessage] = useState<string | null>(null);
+  const [question, setQuestion] = useState<(Question & { answer: (yes: boolean) => void }) | null>(null);
+  const [sync, setSync] = useState<SyncState>({ status: 'off' });
+  const syncer = useRef<ReturnType<typeof startSync> | null>(null);
+  const updateReady = useUpdateReady();
 
   useEffect(() => {
     const onHash = () => setTab(tabFromHash());
@@ -40,6 +51,12 @@ export function App() {
     return () => clearTimeout(t);
   }, [message]);
 
+  useEffect(() => {
+    if (!api || api.demo) return;
+    const s = syncer.current = startSync(api, api.user, setSync);
+    return () => { s.stop(); syncer.current = null; setSync({ status: 'off' }); };
+  }, [api]);
+
   const signOut = useCallback(() => {
     tokenStore.clear();
     localStorage.removeItem(DEMO_KEY);
@@ -47,15 +64,27 @@ export function App() {
     setApi(null);
   }, []);
 
+  const ask = useCallback((q: Question) => new Promise<boolean>((resolve) => {
+    setQuestion({ ...q, answer: (yes) => { setQuestion(null); resolve(yes); } });
+  }), []);
+
+  const synced = sync.status === 'on';
   const ctx = useMemo<AppContext | null>(() => api && {
     api,
     toast: setMessage,
-    signOut,
+    ask,
+    synced,
+    // Signing out yourself also stops this device's notifications; an expired session does not.
+    signOut: () => { if (!api.demo) disablePush(api).catch(() => {}); signOut(); },
     fail: (e: unknown) => {
       if (e instanceof AuthError) { signOut(); setMessage(e.message); return; }
       setMessage(e instanceof Error ? e.message : String(e));
     }
-  }, [api, signOut]);
+  }, [api, ask, signOut, synced]);
+
+  const update = updateReady && (
+    <button class="btn primary update-ready" onClick={() => location.reload()}><Icon name="restart" size={18} /> Update ready. Reload</button>
+  );
 
   if (!api || !ctx) {
     return (
@@ -64,6 +93,7 @@ export function App() {
           onToken={(token) => { tokenStore.set(token); setApi(new HomebridgeApi(token)); }}
           onDemo={() => { localStorage.setItem(DEMO_KEY, '1'); setApi(new DemoApi()); }}
         />
+        {update}
         {message && <div class="toast login-toast" role="status">{message}</div>}
       </>
     );
@@ -71,14 +101,32 @@ export function App() {
 
   return (
     <Ctx.Provider value={ctx}>
-      <main class="screen">
-        {tab === 'home' && <Home />}
-        {tab === 'accessories' && <Accessories />}
-        {tab === 'plugins' && <Plugins />}
-        {tab === 'logs' && <Logs />}
-      </main>
-      <TabBar active={tab} />
-      {message && <div class="toast" role="status">{message}</div>}
+      <MessageCtx.Provider value={message}>
+        <main class="screen">
+          {update}
+          {tab === 'home' && <Home />}
+          {tab === 'accessories' && <Accessories />}
+          {tab === 'activity' && <Activity />}
+          {tab === 'plugins' && <Plugins />}
+          {tab === 'logs' && <Logs />}
+        </main>
+        <TabBar active={tab} />
+        {message && <div class="toast" role="status">{message}</div>}
+        {sync.status === 'choose' && (
+          <Sheet title="Which arrangement do you want?" onClose={() => setSync({ status: 'off' })}>
+            <p class="muted">Names, rooms, order, favorites and hidden accessories are now the same on all your devices. This device and your others are arranged differently.</p>
+            <button class="btn primary" onClick={() => syncer.current?.choose('theirs', sync.theirs)}>Use my other devices' arrangement</button>
+            <button class="btn" onClick={() => syncer.current?.choose('mine', sync.theirs)}>Use this device's everywhere</button>
+          </Sheet>
+        )}
+        {question && (
+          <Sheet title={question.title} onClose={() => question.answer(false)}>
+            {question.detail && <p class="muted">{question.detail}</p>}
+            <button class="btn danger" onClick={() => question.answer(true)}>{question.action}</button>
+            <button class="btn" onClick={() => question.answer(false)}>Cancel</button>
+          </Sheet>
+        )}
+      </MessageCtx.Provider>
     </Ctx.Provider>
   );
 }

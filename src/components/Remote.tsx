@@ -1,0 +1,46 @@
+import type { Accessory } from '../api';
+import { Icon } from './Icon';
+
+const KEY = { UP: 4, DOWN: 5, LEFT: 6, RIGHT: 7, SELECT: 8, BACK: 9, PLAY_PAUSE: 11 };
+
+interface Props {
+  a: Accessory;
+  /** Echo Shows only know play/pause, home and volume. */
+  simple: boolean;
+  set: (a: never, characteristic: string, value: unknown) => void;
+}
+
+export function Remote({ a, simple, set }: Props) {
+  const send = (to: Accessory, characteristic: string, value: unknown) => set(to as never, characteristic, value);
+  const press = (key: number) => () => send(a, 'RemoteKey', key);
+  // 0 is up and 1 is down.
+  const volume = (dir: 0 | 1) => () => send({ ...a, id: a.volumeId! }, 'VolumeSelector', dir);
+  const on = a.values.Active === 1;
+  return (
+    <div class="remote" role="group" aria-label="Remote">
+      {!simple && a.writable.includes('Active') && (
+        <button class={`btn big-toggle${on ? ' on' : ''}`} onClick={() => send(a, 'Active', on ? 0 : 1)}><Icon name="power" size={22} /> {on ? 'Turn Off' : 'Turn On'}</button>
+      )}
+      {!simple && (
+        <div class="remote-pad">
+          <button class="btn up" aria-label="Up" onClick={press(KEY.UP)}><Icon name="chevron" /></button>
+          <button class="btn left" aria-label="Left" onClick={press(KEY.LEFT)}><Icon name="chevron" /></button>
+          <button class="btn ok" onClick={press(KEY.SELECT)}>OK</button>
+          <button class="btn right" aria-label="Right" onClick={press(KEY.RIGHT)}><Icon name="chevron" /></button>
+          <button class="btn down" aria-label="Down" onClick={press(KEY.DOWN)}><Icon name="chevron" /></button>
+        </div>
+      )}
+      <div class="remote-row">
+        <button class="btn" onClick={press(KEY.BACK)}><Icon name={simple ? 'home' : 'back'} size={22} /> {simple ? 'Home' : 'Back'}</button>
+        <button class="btn" onClick={press(KEY.PLAY_PAUSE)}><Icon name="play" size={22} /> Play / Pause</button>
+      </div>
+      {a.volumeId && (
+        <div class="remote-row">
+          <button class="btn" aria-label="Volume down" onClick={volume(1)}>Volume −</button>
+          <button class="btn" aria-label="Volume up" onClick={volume(0)}>Volume +</button>
+        </div>
+      )}
+      {simple && <p class="muted small">Home opens the Fire TV home screen. If Play / Pause does nothing the first time, press it again.</p>}
+    </div>
+  );
+}

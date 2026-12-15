@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { DoorState, type Accessory } from './api';
 import { describe, isAlert, isOn } from './accessory';
+import { degrees } from './units';
 
 export type Category = 'lights' | 'power' | 'climate' | 'security' | 'sensors' | 'media' | 'other';
 
@@ -65,6 +66,12 @@ export function updateLayout(change: (l: Layout) => Partial<Layout>) {
   state = { ...state, ...change(state) };
   localStorage.setItem(KEY, JSON.stringify(state));
   listeners.forEach((l) => l(state));
+}
+
+export const getLayout = () => state;
+export function onLayoutChange(f: () => void) {
+  listeners.add(f);
+  return () => { listeners.delete(f); };
 }
 
 export function useLayout(): Layout {
@@ -161,14 +168,13 @@ export interface Summary { key: string; label: string; tone: 'normal' | 'warn' |
 export function summarize(list: Arranged[]): Summary[] {
   const out: Summary[] = [];
   const shown = list.filter((a) => !a.hidden);
-  const fmtTemp = (c: number) => (navigator.language === 'en-US' ? `${Math.round(c * 9 / 5 + 32)}°` : `${c.toFixed(1)}°`);
 
   const alerts = shown.filter(isAlert);
   if (alerts.length) out.push({ key: 'alerts', label: alerts.length === 1 ? `${alerts[0].name}: ${describe(alerts[0])}` : `${alerts.length} alerts`,
     tone: 'alert', filter: (a) => alerts.some((d) => d.id === a.id) });
 
   const temps = shown.map((a) => a.values.CurrentTemperature).filter((v): v is number => typeof v === 'number');
-  if (temps.length) out.push({ key: 'climate', label: `Inside ${fmtTemp(temps.reduce((s, v) => s + v, 0) / temps.length)}`, tone: 'info',
+  if (temps.length) out.push({ key: 'climate', label: `Inside ${degrees(temps.reduce((s, v) => s + v, 0) / temps.length)}`, tone: 'info',
     filter: (a) => a.category === 'climate', category: 'climate' });
 
   const openDoors = shown.filter((a) => a.type === 'GarageDoorOpener' && a.values.CurrentDoorState !== DoorState.CLOSED);
@@ -188,7 +194,7 @@ export function summarize(list: Arranged[]): Summary[] {
     filter: (a) => a.category === 'power', category: 'power' });
 
   const contacts = shown.filter((a) => a.type === 'ContactSensor' && a.values.ContactSensorState === 1);
-  if (contacts.length) out.push({ key: 'contacts', label: `${contacts.length} open`, tone: 'warn',
+  if (contacts.length) out.push({ key: 'contacts', label: contacts.length === 1 ? `${contacts[0].name} open` : `${contacts.length} open`, tone: 'warn',
     filter: (a) => contacts.some((d) => d.id === a.id) });
 
   const motion = shown.filter((a) => (a.type === 'MotionSensor' && a.values.MotionDetected) || (a.type === 'OccupancySensor' && a.values.OccupancyDetected));

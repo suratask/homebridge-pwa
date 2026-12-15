@@ -48,7 +48,9 @@ export function foldDevices(list: Accessory[]): Accessory[] {
   for (const parts of devices.values()) {
     const main = parts.filter((a) => !isSupporting(a));
     const source = parts.find((a) => BATTERY.has(a.type));
-    for (const a of main.length ? main : [standIn(parts)]) {
+    const speaker = parts.find((a) => a.type === 'TelevisionSpeaker' && a.writable.includes('VolumeSelector'));
+    for (const part of main.length ? main : [standIn(parts)]) {
+      const a = part.type === 'Television' && speaker ? { ...part, volumeId: speaker.id } : part;
       // Some sensors report a low battery themselves instead of having a battery entry.
       const battery = source ? batteryOf(source) : 'StatusLowBattery' in a.values ? batteryOf(a) : undefined;
       shown.set(a.id, battery ? { ...a, battery } : a);

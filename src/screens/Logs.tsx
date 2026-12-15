@@ -2,12 +2,13 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/ho
 import { useApp } from '../context';
 import { levelOf, parseLine, type Level } from '../ansi';
 import { Icon } from '../components/Icon';
+import { download } from '../save';
 
 interface Line { id: number; time?: string; tag?: string; message: string; level: Level }
 
 const MAX_LINES = 1000;
-type Filter = 'all' | 'garage' | 'warn' | 'error';
-const filters: [Filter, string][] = [['all', 'All'], ['garage', 'Garage'], ['warn', 'Warnings'], ['error', 'Errors']];
+type Filter = 'all' | 'warn' | 'error';
+const filters: [Filter, string][] = [['all', 'All'], ['warn', 'Warnings'], ['error', 'Errors']];
 
 // Homebridge lines look like: [12/15/2026, 6:42:07 PM] [ratgdo] Garage Door: closed
 const SHAPE = /^\[([^\]]+)\]\s+\[([^\]]+)\]\s?(.*)$/;
@@ -34,6 +35,7 @@ export function Logs() {
   const [lines, setLines] = useState<Line[]>([]);
   const [live, setLive] = useState(true);
   const [filter, setFilter] = useState<Filter>('all');
+  const [plugin, setPlugin] = useState('');
   const [query, setQuery] = useState('');
   const buffer = useRef<Line[]>([]);
   const carry = useRef('');
@@ -61,10 +63,10 @@ export function Logs() {
   const q = query.trim().toLowerCase();
   const shown = useMemo(() => lines.filter((l) =>
     (filter === 'all'
-      || (filter === 'garage' && /ratgdo|garage/i.test(`${l.tag} ${l.message}`))
       || (filter === 'warn' && l.level === 'warn')
       || (filter === 'error' && l.level === 'error'))
-    && (!q || `${l.tag ?? ''} ${l.message}`.toLowerCase().includes(q))), [lines, filter, q]);
+    && (!plugin || l.tag === plugin)
+    && (!q || `${l.tag ?? ''} ${l.message}`.toLowerCase().includes(q))), [lines, filter, plugin, q]);
 
   // Keep the newest line in view unless the person has scrolled up to read.
   useLayoutEffect(() => {
@@ -72,17 +74,12 @@ export function Logs() {
     if (el && stick.current) el.scrollTop = el.scrollHeight;
   }, [shown]);
 
-  const share = async () => {
-    const text = buffer.current.map((l) => `${l.time ? `[${l.time}] ` : ''}${l.tag ? `[${l.tag}] ` : ''}${l.message}`).join('\n');
-    if (navigator.share) {
-      try { await navigator.share({ title: 'Homebridge log', text }); } catch { /* the person cancelled */ }
-      return;
-    }
-    const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
-    const a = Object.assign(document.createElement('a'), { href: url, download: 'homebridge.log' });
-    a.click();
-    URL.revokeObjectURL(url);
-  };
+  const tags = useMemo(() => [...new Set(lines.flatMap((l) => l.tag ?? []))].sort((a, b) => a.localeCompare(b)), [lines]);
+
+  // Only what is on screen, so a filtered log can be sent on its own.
+  const asText = () => shown.map((l) => `${l.time ? `[${l.time}] ` : ''}${l.tag ? `[${l.tag}] ` : ''}${l.message}`).join('\n');
+  const save = () => download(new File([asText()], `homebridge${plugin ? `-${plugin.replace(/[^\w-]+/g, '-')}` : ''}.log`, { type: 'text/plain' }));
+  const share = () => navigator.share({ title: 'Homebridge log', text: asText() }).catch(() => { /* the person cancelled */ });
 
   return (
     <div class="logs-screen">
@@ -92,7 +89,8 @@ export function Logs() {
           <button class={`btn pill live${live ? ' on' : ''}`} aria-pressed={live} onClick={() => setLive(!live)}>
             <span class="dot" aria-hidden="true" />{live ? 'Live' : 'Paused'}
           </button>
-          <button class="btn round" aria-label="Share log" onClick={share}><Icon name="share" size={19} /></button>
+          <button class="btn round" aria-label="Download log" onClick={save}><Icon name="download" size={19} /></button>
+          {'share' in navigator && <button class="btn round" aria-label="Share log" onClick={share}><Icon name="share" size={19} /></button>}
         </div>
       </header>
 
@@ -100,10 +98,14 @@ export function Logs() {
       <label class="search">
         <Icon name="search" size={16} />
         <span class="sr-only">Search logs</span>
-        <input type="search" placeholder="Search logs or plugin" value={query} onInput={(e) => setQuery(e.currentTarget.value)} />
+        <input type="search" placeholder="Search logs" value={query} onInput={(e) => setQuery(e.currentTarget.value)} />
       </label>
 
       <div class="chips" role="group" aria-label="Filter">
+        <select class={`chip${plugin ? ' selected' : ''}`} aria-label="Plugin" value={plugin} onChange={(e) => setPlugin(e.currentTarget.value)}>
+          <option value="">All plugins</option>
+          {[...new Set([...tags, ...(plugin ? [plugin] : [])])].map((t) => <option key={t} value={t}>{t}</option>)}
+        </select>
         {filters.map(([id, label]) => (
           <button key={id} class={`chip${filter === id ? ' selected' : ''}`} aria-pressed={filter === id} onClick={() => setFilter(id)}>{label}</button>
         ))}

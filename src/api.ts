@@ -32,6 +32,8 @@ export interface Accessory {
   writable: string[]; // characteristic types that can be set
   device?: string; // shared by every service of one physical device
   battery?: Battery;
+  model?: string;
+  volumeId?: string; // a TV's speaker, which takes the volume buttons
 }
 
 export interface Battery { level?: number; low: boolean; charging: boolean }
@@ -46,9 +48,14 @@ export interface Plugin {
   verified: boolean;
 }
 
+/** A plugin that runs on its own bridge, so it can be restarted by itself. */
+export interface Bridge { id: string; name: string; plugin: string; state: 'up' | 'down' | 'pending' }
+
 export interface Backend {
   readonly host: string;
   readonly demo: boolean;
+  /** The name of the signed-in person. */
+  readonly user: string;
   status(): Promise<ServerStatus>;
   accessories(): Promise<Accessory[]>;
   setValue(id: string, characteristic: string, value: unknown): Promise<void>;
@@ -58,6 +65,14 @@ export interface Backend {
   /** Setup codes for Apple Home. Homebridge only gives them to administrators. */
   pairings(): Promise<Pairing[]>;
   restart(): Promise<void>;
+  bridges(): Promise<Bridge[]>;
+  restartBridge(id: string): Promise<void>;
+  /** Everything needed to rebuild Homebridge, passwords included. */
+  backup(): Promise<File>;
+  /** Calls back when any accessory changes. `onLive` tells whether the connection is up. */
+  watchAccessories(onChange: () => void, onLive: (live: boolean) => void): () => void;
+  /** The app's own server features, under /app/. */
+  app<T>(method: 'GET' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<T>;
   tailLog(onData: (text: string) => void): () => void;
 }
 
@@ -92,7 +107,7 @@ async function accessExpired(): Promise<boolean> {
 
 export class ReauthError extends Error {}
 
-async function request<T>(path: string, init: RequestInit = {}, token?: string | null): Promise<T> {
+async function requestRaw(path: string, init: RequestInit = {}, token?: string | null): Promise<Response> {
   const headers = new Headers(init.headers);
   if (init.body) headers.set('Content-Type', 'application/json');
   if (token) headers.set('Authorization', `Bearer ${token}`);
@@ -119,6 +134,11 @@ async function request<T>(path: string, init: RequestInit = {}, token?: string |
     } catch { /* body was not JSON */ }
     throw new Error(message);
   }
+  return res;
+}
+
+async function request<T>(path: string, init: RequestInit = {}, token?: string | null): Promise<T> {
+  const res = await requestRaw(path, init, token);
   const text = await res.text();
   return (text ? JSON.parse(text) : undefined) as T;
 }
@@ -140,6 +160,10 @@ export async function signIn(username: string, password: string, otp?: string): 
   }
 }
 
+/** Signed in, but not as an administrator: say so instead of signing out. */
+const adminOnly = <T,>(p: Promise<T>, what: string): Promise<T> =>
+  p.catch((e) => { throw e instanceof AuthError && e.status === 403 ? new Error(`Only a Homebridge administrator can ${what}.`) : e; });
+
 /** Uses a fallback if one status call fails, but still signs out if the session has ended. */
 const soft = <T,>(p: Promise<T>, fallback: T): Promise<T> =>
   p.catch((e) => { if (e instanceof AuthError) throw e; return fallback; });
@@ -157,12 +181,26 @@ interface RawService {
   accessoryInformation?: Record<string, string>;
 }
 
+function userOf(token: string): string {
+  try {
+    const part = atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'));
+    return String(JSON.parse(new TextDecoder().decode(Uint8Array.from(part, (c) => c.charCodeAt(0)))).username ?? '');
+  } catch { return ''; }
+}
+
+const CONNECT_MS = 15_000;
+const UPDATE_QUIET_MS = 5 * 60_000;
+
 export class HomebridgeApi implements Backend {
   readonly demo = false;
   readonly host = location.host;
   private sockets = new Map<string, Socket>();
 
-  constructor(private token: string) {}
+  readonly user: string;
+
+  constructor(private token: string) {
+    this.user = userOf(token);
+  }
 
   private get<T>(path: string) {
     return request<T>(path, {}, this.token);
@@ -213,6 +251,7 @@ export class HomebridgeApi implements Backend {
         type: s.type,
         room: roomOf.get(s.uniqueId) ?? 'Default Room',
         values: s.values ?? {},
+        model: s.accessoryInformation?.Model,
         writable: (s.serviceCharacteristics ?? []).filter((c) => c.canWrite).map((c) => c.type),
         device: s.aid && s.instance?.username ? `${s.instance.username}/${s.aid}` : undefined
       })));
@@ -235,10 +274,27 @@ export class HomebridgeApi implements Backend {
 
   updatePlugin(name: string, onOutput: (text: string) => void): Promise<void> {
     const s = this.socket('/plugins');
-    s.on('stdout', onOutput);
     return new Promise<void>((resolve, reject) => {
+      let timer: ReturnType<typeof setTimeout>;
+      const stop = () => { clearTimeout(timer); s.off('stdout', output); s.off('connect', connected); s.off('disconnect', lost); };
+      const giveUp = (message: string) => {
+        stop();
+        // A fresh connection next time, so an update that was never sent can't start later on its own.
+        s.disconnect();
+        this.sockets.delete('/plugins');
+        reject(new Error(message));
+      };
+      const wait = (ms: number, message: string) => { clearTimeout(timer); timer = setTimeout(() => giveUp(message), ms); };
+      const quiet = () => wait(UPDATE_QUIET_MS, 'Nothing heard for 5 minutes. Check the logs to see if the update finished.');
+      const output = (text: string) => { quiet(); onOutput(text); };
+      const connected = () => quiet();
+      const lost = () => giveUp('The connection was lost. The update may still be running: check the logs before trying again.');
+      s.on('stdout', output);
+      s.on('disconnect', lost);
+      if (s.connected) quiet();
+      else { s.once('connect', connected); wait(CONNECT_MS, "Couldn't connect to Homebridge. Nothing was updated."); }
       s.emit('update', { name, version: 'latest', termCols: 80, termRows: 24 }, (res: unknown) => {
-        s.off('stdout', onOutput);
+        stop();
         const err = (res as { error?: unknown } | undefined)?.error;
         if (err) reject(new Error(typeof err === 'string' ? err : 'Update failed. Check the logs.'));
         else resolve();
@@ -248,11 +304,7 @@ export class HomebridgeApi implements Backend {
 
   async pairings(): Promise<Pairing[]> {
     const [raw, services] = await Promise.all([
-      this.get<RawPairing[]>('/api/server/pairings').catch((e) => {
-        // Signed in, but not as an administrator: say so instead of signing out.
-        if (e instanceof AuthError && e.status === 403) throw new Error('Only a Homebridge administrator can see setup codes.');
-        throw e;
-      }),
+      adminOnly(this.get<RawPairing[]>('/api/server/pairings'), 'see setup codes'),
       soft(this.get<RawService[] | undefined>('/api/accessories'), undefined)
     ]);
     if (!services) return toPairings(raw);
@@ -266,7 +318,54 @@ export class HomebridgeApi implements Backend {
   }
 
   async restart() {
-    await request('/api/server/restart', { method: 'PUT' }, this.token);
+    await adminOnly(request('/api/server/restart', { method: 'PUT' }, this.token), 'restart Homebridge');
+  }
+
+  async bridges(): Promise<Bridge[]> {
+    const raw = await this.get<{ username: string; name?: string; plugin?: string; status?: string }[]>('/api/status/homebridge/child-bridges');
+    return raw.map((b) => {
+      const s = serverState(b.status);
+      return { id: b.username.replace(/:/g, ''), name: b.name || b.plugin || b.username, plugin: b.plugin ?? '', state: s === 'unknown' ? 'pending' : s };
+    });
+  }
+
+  async restartBridge(id: string) {
+    await adminOnly(request(`/api/server/restart/${encodeURIComponent(id)}`, { method: 'PUT' }, this.token), 'restart plugins');
+  }
+
+  async backup() {
+    const res = await adminOnly(requestRaw('/api/backup/download', {}, this.token), 'make backups');
+    const blob = await res.blob();
+    // Every backup is a gzip file. Anything else must not be mistaken for one.
+    const head = new Uint8Array(await blob.slice(0, 2).arrayBuffer());
+    if (head[0] !== 0x1f || head[1] !== 0x8b) throw new Error("Homebridge didn't send a valid backup.");
+    const d = new Date();
+    const day = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
+    return new File([blob], `homebridge-backup-${day}.tar.gz`, { type: 'application/gzip' });
+  }
+
+  watchAccessories(onChange: () => void, onLive: (live: boolean) => void) {
+    const s = this.socket('/accessories');
+    const start = () => { onLive(true); s.emit('get-accessories'); };
+    const down = () => onLive(false);
+    s.on('connect', start);
+    s.on('disconnect', down);
+    s.on('accessories-data', onChange);
+    if (s.connected) start();
+    return () => {
+      s.off('connect', start);
+      s.off('disconnect', down);
+      s.off('accessories-data', onChange);
+      s.disconnect(); // so Homebridge stops watching on our behalf
+      this.sockets.delete('/accessories');
+    };
+  }
+
+  async app<T>(method: 'GET' | 'PUT' | 'DELETE', path: string, body?: unknown) {
+    const res = await requestRaw(path, { method, body: body === undefined ? undefined : JSON.stringify(body) }, this.token);
+    // Servers from before this feature answer with the app's own page.
+    if (!res.headers.get('Content-Type')?.includes('json')) throw new Error('Update the app on your Homebridge machine to use this.');
+    return await res.json() as T;
   }
 
   tailLog(onData: (text: string) => void) {

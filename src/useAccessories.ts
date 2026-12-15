@@ -1,13 +1,14 @@
-import { useCallback } from 'preact/hooks';
+import { useCallback, useEffect, useState } from 'preact/hooks';
 import { DoorState, type Accessory } from './api';
-import { tapAction } from './accessory';
+import { confirmation, tapAction } from './accessory';
 import { useApp } from './context';
 import { usePoll } from './hooks';
 import { updateBadge } from './badge';
 
 /** Accessory list with polling and optimistic changes. Polls faster while a door is moving. */
 export function useAccessories() {
-  const { api, fail } = useApp();
+  const { api, fail, ask } = useApp();
+  const [live, setLive] = useState(false);
   const moving = (list?: Accessory[]) =>
     !!list?.some((a) => a.type === 'GarageDoorOpener' &&
       (a.values.CurrentDoorState === DoorState.OPENING || a.values.CurrentDoorState === DoorState.CLOSING));
@@ -16,11 +17,20 @@ export function useAccessories() {
     const list = await api.accessories();
     updateBadge(list);
     return list;
-  }, 4000, fail);
+  }, live ? 20000 : 4000, fail); // with a live connection, checking is only a safety net
   const fast = usePoll(async () => (moving(poll.data) ? api.accessories() : undefined), 1500);
   const list = fast.data && moving(poll.data) ? fast.data : poll.data;
 
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // Changes often come in groups, so wait a moment and load them together.
+    const stop = api.watchAccessories(() => { clearTimeout(timer); timer = setTimeout(() => { if (!document.hidden) poll.reload(); }, 200); }, setLive);
+    return () => { clearTimeout(timer); stop(); };
+  }, [api, poll.reload]);
+
   const set = useCallback(async (a: Accessory, characteristic: string, value: unknown) => {
+    const question = confirmation(a, characteristic, value);
+    if (question && !(await ask(question))) return;
     // Show the change straight away, then confirm with the server.
     poll.setData((cur) => cur?.map((x) => {
       if (x.id !== a.id) return x;
@@ -35,7 +45,7 @@ export function useAccessories() {
       fail(e);
     }
     poll.reload();
-  }, [api, fail, poll.reload, poll.setData]);
+  }, [api, fail, ask, poll.reload, poll.setData]);
 
   const tap = useCallback((a: Accessory) => {
     const action = tapAction(a);

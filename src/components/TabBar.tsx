@@ -1,10 +1,11 @@
 import { Icon, type IconName } from './Icon';
 
-export type Tab = 'home' | 'accessories' | 'plugins' | 'logs';
+export type Tab = 'home' | 'accessories' | 'activity' | 'plugins' | 'logs';
 
 const items: { id: Tab; label: string; icon: IconName }[] = [
   { id: 'home', label: 'Home', icon: 'home' },
   { id: 'accessories', label: 'Accessories', icon: 'grid' },
+  { id: 'activity', label: 'Activity', icon: 'clock' },
   { id: 'plugins', label: 'Plugins', icon: 'box' },
   { id: 'logs', label: 'Logs', icon: 'list' }
 ];

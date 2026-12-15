@@ -11,6 +11,9 @@ import { Sheet } from '../components/Sheet';
 import { SummaryChips } from '../components/Summary';
 import { AccessorySheet } from '../components/AccessorySheet';
 import { PairingSheet } from '../components/PairingSheet';
+import { BackupSheet } from '../components/BackupSheet';
+import { NotificationsSheet } from '../components/NotificationsSheet';
+import { getUnit, setUnit, type Unit } from '../units';
 
 /** Finds the light that belongs to a garage door: same room, with "light" or "garage" in its name. */
 function lightFor(door: Arranged, list: Arranged[]) {
@@ -25,7 +28,8 @@ export function Home() {
   const [openId, setOpenId] = useState<string | null>(null);
   const [menu, setMenu] = useState(false);
   const [confirmRestart, setConfirmRestart] = useState(false);
-  const [pairing, setPairing] = useState(false);
+  const [sheet, setSheet] = useState<'pairing' | 'backup' | 'notifications' | null>(null);
+  const [unit, pickUnit] = useState(getUnit);
 
   const s = status.data;
   const all = arrange(list ?? [], layout);
@@ -99,7 +103,9 @@ export function Home() {
 
       {open && <AccessorySheet a={open} rooms={roomsOf(all, layout)} set={set} onClose={() => setOpenId(null)} />}
 
-      {pairing && <PairingSheet onClose={() => setPairing(false)} />}
+      {sheet === 'pairing' && <PairingSheet onClose={() => setSheet(null)} />}
+      {sheet === 'backup' && <BackupSheet onClose={() => setSheet(null)} />}
+      {sheet === 'notifications' && <NotificationsSheet onClose={() => setSheet(null)} />}
 
       {menu && (
         <Sheet title="Server" onClose={() => { setMenu(false); setConfirmRestart(false); }}>
@@ -114,7 +120,15 @@ export function Home() {
             </div>
           ) : (
             <div class="stack">
-              <button class="btn" onClick={() => { setMenu(false); setPairing(true); }}><Icon name="qr" /> Add to Apple Home</button>
+              <button class="btn" onClick={() => { setMenu(false); setSheet('notifications'); }}><Icon name="bell" /> Notifications</button>
+              <button class="btn" onClick={() => { setMenu(false); setSheet('pairing'); }}><Icon name="qr" /> Add to Apple Home</button>
+              <button class="btn" onClick={() => { setMenu(false); setSheet('backup'); }}><Icon name="download" /> Back up Homebridge</button>
+              <div class="units" role="group" aria-label="Temperature">
+                <Icon name="temp" /> <span class="grow">Temperature</span>
+                {([['auto', 'Auto'], ['F', '°F'], ['C', '°C']] as [Unit, string][]).map(([u, label]) => (
+                  <button key={u} class={`chip${unit === u ? ' selected' : ''}`} aria-pressed={unit === u} onClick={() => { setUnit(u); pickUnit(u); }}>{label}</button>
+                ))}
+              </div>
               <button class="btn" onClick={() => setConfirmRestart(true)}><Icon name="restart" /> Restart Homebridge</button>
               <button class="btn" onClick={signOut}><Icon name="power" /> {api.demo ? 'Leave demo' : 'Sign out'}</button>
             </div>
