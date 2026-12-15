@@ -108,6 +108,8 @@ test('details are in plain words', () => {
   const rows = (x) => Object.fromEntries(det.detailRows(x, () => false));
   const p = pur.joinPurifiers([a('p', 'AirPurifier', { device: 'd', values: { CurrentAirPurifierState: 2, FilterLifeLevel: 80 } }), a('q', 'AirQualitySensor', { device: 'd', values: { PM2_5Density: 43 } })])[0];
   assert.deepEqual(rows(p), { Now: 'Purifying', 'Fine dust (PM2.5)': '43 µg/m³', Type: 'Air purifier' });
+  assert.deepEqual(rows(a('z', 'AirQualitySensor', { values: { PM2_5Density: 0, PM10Density: 0, VOCDensity: 0 } })), { 'Fine dust (PM2.5)': '0 µg/m³', Type: 'Air quality sensor' }, 'a made-up 0 is left out, a measured one stays');
+  assert.equal(rows(a('z', 'AirQualitySensor', { values: { PM10Density: 12 } }))['Dust (PM10)'], '12 µg/m³');
   assert.deepEqual(rows(cli.joinClimate(meter('F', 20, 45))[0]), { Temperature: '20.0°C', Humidity: '45%', Type: 'Thermometer with humidity' });
   assert.deepEqual(rows(a('c', 'CarbonMonoxideSensor', { values: { CarbonMonoxideDetected: 0, StatusActive: true, StatusLowBattery: 0 } })), { 'Carbon monoxide': 'Normal', Working: 'Yes', Type: 'Carbon monoxide alarm' });
   assert.deepEqual(rows(a('g', 'GarageDoorOpener', { values: { CurrentDoorState: 0, LockCurrentState: 1 } })), { Now: 'Open', Remotes: 'Locked', Type: 'Garage door' });

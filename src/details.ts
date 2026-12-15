@@ -66,7 +66,11 @@ const types: Record<string, string> = {
 
 const typeWord = (a: Accessory) => (a.type === 'TemperatureSensor' && a.parts?.length ? 'Thermometer with humidity' : types[a.type] ?? words(a.type));
 
+/** Some plugins report exactly 0 for these on devices that cannot measure them at all. */
+const ZERO_IS_MISSING = new Set(['PM10Density', 'VOCDensity']);
+
 function row(key: string, v: unknown): [string, string] | null {
+  if (v === 0 && ZERO_IS_MISSING.has(key)) return null;
   if (HIDDEN.has(key) || v === null || v === undefined || typeof v === 'object') return null;
   const [label, show] = known[key] ?? [words(key)];
   if (show && (typeof v === 'number' || typeof v === 'boolean')) return [label, show(Number(v))];

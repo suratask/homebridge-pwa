@@ -2,6 +2,9 @@
 export interface Release { version: string; date: string; items: string[] }
 
 export const releases: Release[] = [
+  { version: '1.5.1', date: '2026-12-15', items: [
+    'Dust (PM10) and chemical vapors no longer show as 0 on purifiers that cannot measure them.'
+  ] },
   { version: '1.5.0', date: '2026-12-15', items: [
     'Room pages: tap a room name to see just that room, with its temperature and an All off button. The arrow on the right still folds a room up.',
     'A thermometer that also measures humidity is one tile, and so is a purifier whose air sensor was listed separately.',
