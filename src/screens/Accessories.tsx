@@ -101,6 +101,7 @@ export function Accessories() {
         </div>
       </header>
 
+      <div class="toolbar">
       <label class="search">
         <Icon name="search" size={16} />
         <span class="sr-only">Search accessories</span>
@@ -111,6 +112,7 @@ export function Accessories() {
       <div class="segmented" role="tablist" aria-label="Group by">
         <button role="tab" aria-selected={layout.view === 'rooms'} onClick={() => updateLayout(() => ({ view: 'rooms' }))}>Rooms</button>
         <button role="tab" aria-selected={layout.view === 'types'} onClick={() => updateLayout(() => ({ view: 'types' }))}>Types</button>
+      </div>
       </div>
 
       {!editing && <SummaryChips items={summary} active={chip} onPick={(s) => setChip(chip === s.key ? null : s.key)} />}
@@ -132,6 +134,7 @@ export function Accessories() {
         <p class="muted center empty-note">{q || active ? 'No accessories match.' : 'No accessories yet.'}</p>
       )}
 
+      <div class="acc-sections">
       {groups.map((g) => {
         const collapsed = layout.collapsed.includes(g.key) && !editing && !q && !active;
         const items = drag?.section === g.key
@@ -140,7 +143,7 @@ export function Accessories() {
         const ids = g.items.map((a) => a.id);
         const onCount = g.items.filter((a) => !a.hidden && (a.category === 'lights' || a.category === 'power') && isOn(a)).length;
         return (
-          <section key={g.key} class="acc-section" data-section={g.key}>
+          <section key={g.key} class={`acc-section${g.items.length <= 3 ? ` span-${g.items.length}` : ''}`} data-section={g.key}>
             <button class="section-toggle" aria-expanded={!collapsed} onClick={() => toggle('collapsed', g.key)} disabled={editing}>
               <h2>{g.title}</h2>
               <span class="muted small">{g.items.length}{onCount ? ` · ${onCount} on` : ''}</span>
@@ -158,6 +161,7 @@ export function Accessories() {
           </section>
         );
       })}
+      </div>
 
       {!editing && hiddenCount > 0 && (
         <button class="btn plain hidden-toggle" onClick={() => setShowHidden(!showHidden)}>

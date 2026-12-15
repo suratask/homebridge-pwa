@@ -28,10 +28,11 @@ export function Home() {
   const s = status.data;
   const all = arrange(list ?? [], layout);
   const doors = all.filter((a) => a.type === 'GarageDoorOpener' && !a.hidden);
-  // Favorites in the order they were starred; until there are any, suggest a few switchable ones.
+  // Favorites in the order they were starred; until there are any, suggest a few switchable ones
+  // (narrow screens show the first three, see .suggested).
   const favs = layout.favorites.length
     ? layout.favorites.map((id) => all.find((a) => a.id === id)).filter((a): a is Arranged => !!a && !a.hidden)
-    : all.filter((a) => a.type !== 'GarageDoorOpener' && !a.hidden && tapAction(a)).slice(0, 3);
+    : all.filter((a) => a.type !== 'GarageDoorOpener' && !a.hidden && tapAction(a)).slice(0, 8);
   const open = all.find((a) => a.id === openId);
 
   const restart = async () => {
@@ -60,6 +61,7 @@ export function Home() {
 
       {list === undefined && <div class="card skeleton" style={{ height: '120px' }} />}
       <SummaryChips items={summarize(all)} />
+      <div class="home-top">
       {doors.map((d) => <GarageCard key={d.id} door={d} light={lightFor(d, all)} set={set} />)}
 
       <div class="stats">
@@ -79,6 +81,7 @@ export function Home() {
           <div class="stat-foot">{s?.homebridgeVersion ? `v${s.homebridgeVersion}` : ''}{s?.nodeVersion ? ` · Node ${s.nodeVersion.split('.')[0]}` : ''}</div>
         </div>
       </div>
+      </div>
 
       {favs.length > 0 && (
         <section>
@@ -86,7 +89,7 @@ export function Home() {
             <h2>{layout.favorites.length ? 'Favorites' : 'Suggested'}</h2>
             <a href="#/accessories">See all</a>
           </div>
-          <div class="grid three">
+          <div class={`grid three${layout.favorites.length ? '' : ' suggested'}`}>
             {favs.map((a) => <Tile key={a.id} a={a} onTap={tap} onOpen={(x) => setOpenId(x.id)} compact />)}
           </div>
         </section>

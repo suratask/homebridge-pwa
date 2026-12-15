@@ -96,6 +96,7 @@ export function Logs() {
         </div>
       </header>
 
+      <div class="toolbar">
       <label class="search">
         <Icon name="search" size={16} />
         <span class="sr-only">Search logs</span>
@@ -106,6 +107,7 @@ export function Logs() {
         {filters.map(([id, label]) => (
           <button key={id} class={`chip${filter === id ? ' selected' : ''}`} aria-pressed={filter === id} onClick={() => setFilter(id)}>{label}</button>
         ))}
+      </div>
       </div>
 
       <div class="log-box" ref={box} role="log" aria-live={live ? 'polite' : 'off'}
