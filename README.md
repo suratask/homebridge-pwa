@@ -15,6 +15,8 @@ An installable web app for your iPhone (or any phone) that manages your Homebrid
 - **One garage door:** an opener and a separate contact sensor with matching names ("Garage Door Opener" and "Garage Door") show as one door. It counts as open if either says so, and you are warned if they disagree for 3 minutes.
 - **Trends:** temperature, humidity, fine dust and CO₂ charts for a day, week or month (under Activity). Recorded every 5 minutes on the server and kept for 31 days.
 - **Light and dark:** follows your device, or pick one. Text follows your device's text size.
+- **Room pages:** tap a room name to see just that room, with its temperature, humidity and an All off button. All off asks first and never touches garage doors, locks, blinds, alarms or TVs.
+- **One thermometer:** temperature and humidity from the same device share a tile.
 - **One air purifier:** its light, Night Mode, air quality and filter are inside one tile instead of five. Touch and hold the tile to reach them.
 - **Notifications:** garage left open, low battery, plugin stopped. Turn them on per device under *Home → ⋯ → Notifications*. On iPhone this needs the app on your Home Screen and opened over HTTPS. They are not a replacement for your smoke, CO or burglar alarm.
 - **Backup:** saves Homebridge's own backup file to your device. It contains the passwords your plugins use.

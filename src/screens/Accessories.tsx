@@ -1,11 +1,13 @@
-import { useMemo, useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { arrange, roomsOf, sections, summarize, toggle, updateLayout, useLayout, type Arranged } from '../organizer';
 import { useAccessories } from '../useAccessories';
 import { isOn } from '../accessory';
+import { roomLink } from '../room';
 import { Tile } from '../components/Tile';
 import { Icon } from '../components/Icon';
 import { SummaryChips } from '../components/Summary';
 import { AccessorySheet } from '../components/AccessorySheet';
+import { RoomPage } from '../components/RoomPage';
 import { RoomsSheet } from '../components/RoomsSheet';
 import { PairingSheet } from '../components/PairingSheet';
 
@@ -14,7 +16,7 @@ interface Drag { section: string; id: string; order: string[] }
 /** Saves a section's new order. Only order within a section matters. */
 const saveOrder = (ids: string[]) => updateLayout((l) => ({ order: [...ids, ...l.order.filter((x) => !ids.includes(x))] }));
 
-export function Accessories() {
+export function Accessories({ room }: { room: string | null }) {
   const { list, error, tap, set, reload } = useAccessories();
   const layout = useLayout();
   const [query, setQuery] = useState('');
@@ -26,6 +28,10 @@ export function Accessories() {
   const [pairing, setPairing] = useState(false);
   const [drag, setDrag] = useState<Drag | null>(null);
   const dragRef = useRef<Drag | null>(null);
+
+  // Coming back from a room returns to the same place in the list.
+  const scroll = useRef(0);
+  useLayoutEffect(() => { setOpenId(null); if (room === null && scroll.current) window.scrollTo(0, scroll.current); }, [room]);
 
   const all = useMemo(() => arrange(list ?? [], layout), [list, layout]);
   const summary = useMemo(() => summarize(all), [all]);
@@ -89,6 +95,17 @@ export function Accessories() {
     requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-id="${CSS.escape(a.id)}"] .tile-handle`)?.focus());
   };
 
+  const details = open && <AccessorySheet a={open} rooms={rooms} set={set} onClose={() => setOpenId(null)} />;
+
+  if (room !== null) {
+    return (
+      <>
+        <RoomPage room={room} items={all.filter((a) => a.room === room)} loaded={list !== undefined} set={set} onTap={tap} onOpen={(x) => setOpenId(x.id)} />
+        {details}
+      </>
+    );
+  }
+
   return (
     <>
       <header class="header">
@@ -149,11 +166,19 @@ export function Accessories() {
         const onCount = g.items.filter((a) => !a.hidden && (a.category === 'lights' || a.category === 'power') && isOn(a)).length;
         return (
           <section key={g.key} class={`acc-section${g.items.length <= 3 ? ` span-${g.items.length}` : ''}`} data-section={g.key}>
-            <button class="section-toggle" aria-expanded={!collapsed} onClick={() => toggle('collapsed', g.key)} disabled={editing}>
-              <h2>{g.title}</h2>
+            <div class="section-bar">
+              {layout.view === 'rooms' && !editing ? (
+                <a class="room-link" href={roomLink(g.title)} onClick={() => { scroll.current = window.scrollY; }}>
+                  <h2>{g.title}</h2><Icon name="chevron" size={16} />
+                </a>
+              ) : <h2>{g.title}</h2>}
               <span class="muted small">{g.items.length}{onCount ? ` · ${onCount} on` : ''}</span>
-              {!editing && <span class={`chev${collapsed ? '' : ' open'}`}><Icon name="chevron" size={16} /></span>}
-            </button>
+              {!editing && (
+                <button class="section-toggle" aria-expanded={!collapsed} aria-label={`${collapsed ? 'Show' : 'Hide'} ${g.title}`} onClick={() => toggle('collapsed', g.key)}>
+                  <span class={`chev${collapsed ? '' : ' open'}`}><Icon name="chevron" size={16} /></span>
+                </button>
+              )}
+            </div>
             {!collapsed && (
               <div class="grid two">
                 {items.map((a) => (
@@ -174,7 +199,7 @@ export function Accessories() {
         </button>
       )}
 
-      {open && <AccessorySheet a={open} rooms={rooms} set={set} onClose={() => setOpenId(null)} />}
+      {details}
       {pairing && <PairingSheet onClose={() => setPairing(false)} />}
       {roomsOpen && <RoomsSheet rooms={rooms} list={all} onClose={() => setRoomsOpen(false)} />}
     </>

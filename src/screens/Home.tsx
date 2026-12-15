@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks';
 import { formatUptime, tapAction } from '../accessory';
 import { useApp } from '../context';
 import { usePoll } from '../hooks';
-import { arrange, roomsOf, summarize, useLayout, type Arranged } from '../organizer';
+import { arrange, favoritesOf, roomsOf, summarize, useLayout, type Arranged } from '../organizer';
 import { useAccessories } from '../useAccessories';
 import { GarageCard } from '../components/GarageCard';
 import { Tile } from '../components/Tile';
@@ -43,7 +43,7 @@ export function Home() {
   // Favorites in the order they were starred; until there are any, suggest a few switchable ones
   // (narrow screens show the first three, see .suggested).
   const favs = layout.favorites.length
-    ? layout.favorites.map((id) => all.find((a) => a.id === id)).filter((a): a is Arranged => !!a && !a.hidden)
+    ? favoritesOf(all, layout)
     : all.filter((a) => a.type !== 'GarageDoorOpener' && !a.hidden && tapAction(a)).slice(0, 8);
   const open = all.find((a) => a.id === openId);
 

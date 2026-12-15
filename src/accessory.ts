@@ -2,6 +2,8 @@
 
 import { DoorState, type Accessory } from './api';
 import type { IconName } from './components/Icon';
+import { humidityOf } from './climate';
+import { airWords, alarmWords, doorWords } from './details';
 import { describePurifier } from './purifier';
 import { degrees } from './units';
 
@@ -34,8 +36,6 @@ const detectors: Record<string, [characteristic: string, alert: string]> = {
   CarbonDioxideSensor: ['CarbonDioxideDetected', 'High CO₂'],
   LeakSensor: ['LeakDetected', 'Leak detected']
 };
-export const airWords = ['Unknown', 'Excellent', 'Good', 'Fair', 'Inferior', 'Poor'];
-export const alarmWords = ['Armed · Home', 'Armed · Away', 'Armed · Night', 'Off', 'Alarm triggered'];
 const NO_READING = 'No reading';
 
 /** Danger that needs attention now: shown in red. */
@@ -53,8 +53,6 @@ function describeDetector(a: Accessory, [characteristic, alert]: [string, string
   if (v.StatusActive === false || v.StatusActive === 0) return 'Not active';
   return v[characteristic] === 0 || v[characteristic] === false ? 'Clear' : NO_READING;
 }
-
-const doorWords = ['Open', 'Closed', 'Opening', 'Closing', 'Stopped'];
 
 /** If a separate door sensor says "open", the door is never shown as closed. */
 export function doorState(a: Accessory): number {
@@ -102,7 +100,10 @@ export function describe(a: Accessory): string {
     case 'MotionSensor': return v.MotionDetected ? 'Motion' : 'Clear';
     case 'OccupancySensor': return v.OccupancyDetected ? 'Occupied' : 'Clear';
     case 'ContactSensor': return v.ContactSensorState ? 'Open' : 'Closed';
-    case 'TemperatureSensor': return `${formatTemp(v.CurrentTemperature)}`;
+    case 'TemperatureSensor': {
+      const h = humidityOf(a);
+      return `${formatTemp(v.CurrentTemperature)}${h === null ? '' : ` · ${Math.round(h)}%`}`;
+    }
     case 'HumiditySensor': return `${Math.round(Number(v.CurrentRelativeHumidity ?? 0))}%`;
     case 'WindowCovering': case 'Window': case 'Door': {
       const p = Number(v.CurrentPosition ?? 0);

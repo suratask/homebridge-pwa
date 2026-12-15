@@ -1,5 +1,5 @@
-import { airWords } from '../accessory';
 import type { Accessory } from '../api';
+import { airWords } from '../details';
 import { airOf, filterDue, filterLife } from '../purifier';
 import { Slider } from './Slider';
 

@@ -5,11 +5,11 @@ import { createServer } from 'vite';
 
 const memory = new Map();
 Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: (k) => memory.get(k) ?? null, setItem: (k, v) => memory.set(k, String(v)), removeItem: (k) => memory.delete(k) } });
-let vite, acc, gar, dev, pair, org, sync, chart, log, pur;
+let vite, acc, gar, dev, pair, org, sync, chart, log, pur, cli, det, room;
 before(async () => {
   vite = await createServer({ configFile: false, logLevel: 'error', server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', optimizeDeps: { noDiscovery: true } });
   const load = (f) => vite.ssrLoadModule(`/src/${f}.ts`);
-  acc = await load('accessory'); gar = await load('garage'); dev = await load('devices'); pair = await load('pairing'); org = await load('organizer'); sync = await load('sync'); chart = await load('chart'); log = await load('changelog'); pur = await load('purifier');
+  acc = await load('accessory'); gar = await load('garage'); dev = await load('devices'); pair = await load('pairing'); org = await load('organizer'); sync = await load('sync'); chart = await load('chart'); log = await load('changelog'); pur = await load('purifier'); cli = await load('climate'); det = await load('details'); room = await load('room');
 });
 after(() => vite.close());
 
@@ -71,6 +71,59 @@ test('an air purifier and its parts are one tile', () => {
   assert.ok(!org.summarize(shown).some((s) => s.key === 'lights'), 'the display light is not a room light');
   assert.equal(pur.joinPurifiers(unit('C').map(({ device, ...x }) => x)).length, 5, 'never joins things that may not belong together');
   assert.equal(pur.joinPurifiers([...unit('D'), a('second', 'AirPurifier', { device: 'D' })]).length, 6);
+});
+
+const blank = { names: {}, rooms: {}, renamedRooms: {}, roomOrder: [], order: [], hidden: [], favorites: [], collapsed: [] };
+const meter = (d, t, h) => [a(`${d}t`, 'TemperatureSensor', { name: d, device: d, values: { CurrentTemperature: t } }), a(`${d}h`, 'HumiditySensor', { name: d, device: d, values: { CurrentRelativeHumidity: h } })];
+
+test('temperature and humidity of one device are one tile', () => {
+  memory.set('hb.units', 'C');
+  const list = cli.joinClimate([...meter('Foyer', 22.5, 45.4), ...meter('Garage', 3.4, 75), a('Alone', 'HumiditySensor', { values: { CurrentRelativeHumidity: 50 } })]);
+  assert.deepEqual(list.map((x) => [x.id, acc.describe(x)]), [['Foyert', '22.5° · 45%'], ['Garaget', '3.4° · 75%'], ['Alone', '50%']]);
+  assert.equal(cli.joinClimate([a('x', 'TemperatureSensor'), a('y', 'HumiditySensor')]).length, 2, 'not without knowing it is one device');
+  assert.equal(org.summarize(org.arrange(list, blank)).find((s) => s.key === 'climate').label, 'Inside 22.5°', 'still counted, garage still left out');
+  memory.delete('hb.units');
+});
+
+test("a purifier's air sensor listed as a device of its own joins it, others do not", () => {
+  const p = a('p', 'AirPurifier', { name: 'Air Purifier ', device: 'B/5', model: 'M' });
+  const s = (o) => a('s', 'AirQualitySensor', { name: 'Air Purifier  Sensor', device: 'B/4', model: 'M', values: { AirQuality: 2 }, ...o });
+  const [one, ...rest] = pur.joinPurifiers([s(), p]);
+  assert.equal(rest.length, 0); assert.equal(one.id, 'p'); assert.equal(pur.airOf(one).values.AirQuality, 2);
+  for (const o of [{ device: 'C/4' }, { model: 'N' }, { name: 'Hall Sensor' }]) assert.equal(pur.joinPurifiers([s(o), p]).length, 2);
+  assert.equal(pur.joinPurifiers([s(), p, { ...p, id: 'q', device: 'B/6' }]).length, 3, 'unclear which one it belongs to');
+});
+
+test('choices made for an entry still count after it joined another tile', () => {
+  const door = { ...a('opener', 'GarageDoorOpener'), doorSensor: { id: 'sensor', open: false, disagrees: false } };
+  const l = { ...blank, favorites: ['sensor', 'opener', 'gone'], rooms: { sensor: 'Garage' } };
+  const all = org.arrange([door], l); assert.ok(all[0].favorite); assert.equal(all[0].room, 'Garage');
+  assert.deepEqual(org.favoritesOf(all, l).map((x) => x.id), ['opener'], 'once, not twice');
+  org.updateLayout(() => l); org.toggleFavorite(all[0]); assert.deepEqual(org.getLayout().favorites, ['gone']);
+  org.updateLayout(() => blank);
+});
+
+test('details are in plain words', () => {
+  memory.set('hb.units', 'C');
+  const rows = (x) => Object.fromEntries(det.detailRows(x, () => false));
+  const p = pur.joinPurifiers([a('p', 'AirPurifier', { device: 'd', values: { CurrentAirPurifierState: 2, FilterLifeLevel: 80 } }), a('q', 'AirQualitySensor', { device: 'd', values: { PM2_5Density: 43 } })])[0];
+  assert.deepEqual(rows(p), { Now: 'Purifying', 'Fine dust (PM2.5)': '43 µg/m³', Type: 'Air purifier' });
+  assert.deepEqual(rows(cli.joinClimate(meter('F', 20, 45))[0]), { Temperature: '20.0°C', Humidity: '45%', Type: 'Thermometer with humidity' });
+  assert.deepEqual(rows(a('c', 'CarbonMonoxideSensor', { values: { CarbonMonoxideDetected: 0, StatusActive: true, StatusLowBattery: 0 } })), { 'Carbon monoxide': 'Normal', Working: 'Yes', Type: 'Carbon monoxide alarm' });
+  assert.deepEqual(rows(a('g', 'GarageDoorOpener', { values: { CurrentDoorState: 0, LockCurrentState: 1 } })), { Now: 'Open', Remotes: 'Locked', Type: 'Garage door' });
+  assert.deepEqual(rows(a('x', 'NewThing', { values: { SomeNewValue: 3, Config: 'A'.repeat(50), Odd: { a: 1 }, SmokeDetected: null } })), { 'Some new value': '3', Type: 'New thing' });
+  memory.delete('hb.units');
+});
+
+test('a room page: address, climate, and what All off may touch', () => {
+  for (const n of ['Living Room', 'Casey / Attic', "Zoë's 100%"]) assert.equal(room.roomFromHash(room.roomLink(n)), n);
+  assert.equal(room.roomFromHash('#/accessories'), null); assert.equal(room.roomFromHash('#/accessories/room/%E0%A4%A'), null);
+  const on = { values: { On: true }, writable: ['On'] }, act = { values: { Active: 1 }, writable: ['Active'] };
+  const list = org.arrange([a('Lamp', 'Lightbulb', on), a('Off lamp', 'Lightbulb', { values: { On: false }, writable: ['On'] }), a('Fan', 'Fanv2', act), a('Purifier', 'AirPurifier', act), a('Heater', 'HeaterCooler', act),
+    a('TV', 'Television', act), a('Hidden', 'Switch', on), a('Lock', 'LockMechanism', { values: { LockCurrentState: 1 }, writable: ['LockTargetState'] }), a('Alarm', 'SecuritySystem', { values: { SecuritySystemCurrentState: 1 }, writable: ['SecuritySystemTargetState'] }),
+    a('Door', 'GarageDoorOpener', { values: { CurrentDoorState: 0 }, writable: ['TargetDoorState'] }), a('Blinds', 'WindowCovering', { values: { CurrentPosition: 100 }, writable: ['TargetPosition'] }), a('Read only', 'Switch', { values: { On: true } })], { ...blank, hidden: ['Hidden'] });
+  assert.deepEqual(room.onInRoom(list).map((x) => x.id), ['Fan', 'Heater', 'Lamp', 'Purifier']);
+  for (const x of room.onInRoom(list)) assert.ok([0, false].includes(acc.tapAction(x).value));
 });
 
 test('the app and the server join garage doors the same way', async () => {

@@ -98,17 +98,20 @@ export interface Arranged extends Accessory {
   category: Category;
 }
 
+/** Entries that are shown inside this one's tile. Choices made for them before they were joined still count. */
+export const joinedIds = (a: Accessory) => [...(a.doorSensor ? [a.doorSensor.id] : []), ...(a.parts ?? []).map((p) => p.id)];
+
 export function arrange(list: Accessory[], l: Layout): Arranged[] {
   const rank = new Map(l.order.map((id, i) => [id, i]));
   return list
     .map((a) => ({
       ...a,
       name: l.names[a.id] || a.name,
-      room: l.rooms[a.id] || l.rooms[a.doorSensor?.id ?? ''] || a.parts?.map((p) => l.rooms[p.id]).find(Boolean) || l.renamedRooms[a.room] || a.room,
+      room: l.rooms[a.id] || joinedIds(a).map((id) => l.rooms[id]).find(Boolean) || l.renamedRooms[a.room] || a.room,
       originalName: a.name,
       originalRoom: a.room,
       hidden: l.hidden.includes(a.id),
-      favorite: l.favorites.includes(a.id),
+      favorite: [a.id, ...joinedIds(a)].some((id) => l.favorites.includes(id)),
       category: categoryOf(a.type)
     }))
     .sort((a, b) => (rank.get(a.id) ?? 1e6) - (rank.get(b.id) ?? 1e6) || a.name.localeCompare(b.name));
@@ -160,6 +163,17 @@ export function renameRoom(from: string, to: string) {
 
 export const toggle = (listKey: 'hidden' | 'favorites' | 'collapsed', id: string) =>
   updateLayout((l) => ({ [listKey]: l[listKey].includes(id) ? l[listKey].filter((x) => x !== id) : [...l[listKey], id] }));
+
+export const toggleFavorite = (a: Arranged) => updateLayout((l) => {
+  const ids = [a.id, ...joinedIds(a)];
+  return { favorites: a.favorite ? l.favorites.filter((x) => !ids.includes(x)) : [...l.favorites, a.id] };
+});
+
+/** The starred tiles, in the order they were starred. */
+export function favoritesOf(all: Arranged[], l: Layout): Arranged[] {
+  const found = l.favorites.map((id) => all.find((a) => a.id === id || joinedIds(a).includes(id)));
+  return [...new Set(found)].filter((a): a is Arranged => !!a && !a.hidden);
+}
 
 // ---- Summary chips ("3 lights on", "Front Door unlocked") ----
 

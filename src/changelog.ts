@@ -2,6 +2,12 @@
 export interface Release { version: string; date: string; items: string[] }
 
 export const releases: Release[] = [
+  { version: '1.5.0', date: '2026-12-15', items: [
+    'Room pages: tap a room name to see just that room, with its temperature and an All off button. The arrow on the right still folds a room up.',
+    'A thermometer that also measures humidity is one tile, and so is a purifier whose air sensor was listed separately.',
+    'Details are in plain words.',
+    'A starred garage door sensor is back in Favorites, as the garage door it now belongs to.'
+  ] },
   { version: '1.4.0', date: '2026-12-15', items: [
     'An air purifier is now one tile. Touch and hold it for Auto, speed, the display light, Night Mode, child lock, air quality and filter life.',
     'The tile shows the speed, and says so when the filter needs changing.'

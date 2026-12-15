@@ -344,13 +344,15 @@ span.summary-chip { cursor: default; }
 .summary-chip.selected { background: var(--inverse); color: var(--inverse-text); }
 
 .acc-section { display: flex; flex-direction: column; gap: 10px; margin-top: 4px; }
-.section-toggle {
-  display: flex; align-items: baseline; gap: 8px; min-height: 36px; padding: 0 2px; border: 0; background: transparent;
-  color: var(--text); text-align: left; cursor: pointer;
-}
-.section-toggle:disabled { cursor: default; opacity: 1; }
-.section-toggle h2 { font-size: 1.25rem; font-weight: 700; }
-.chev { margin-left: auto; color: var(--muted); display: inline-flex; transition: transform .2s; align-self: center; }
+.section-bar { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 2px; }
+.section-bar h2 { font-size: 1.25rem; font-weight: 700; }
+.room-link { display: flex; align-items: center; gap: 4px; min-width: 0; min-height: 44px; color: var(--text); text-decoration: none; }
+.room-link svg { flex-shrink: 0; color: var(--muted); }
+.section-toggle { margin-left: auto; min-width: 44px; min-height: 44px; display: grid; place-items: center end; padding: 0; border: 0; background: transparent; cursor: pointer; }
+.back-link { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; color: var(--blue); text-decoration: none; font-size: 0.9375rem; }
+.back-link svg { transform: rotate(180deg); }
+.room-title { overflow-wrap: anywhere; }
+.chev { color: var(--muted); display: inline-flex; transition: transform .2s; }
 .chev.open { transform: rotate(90deg); }
 .edit-hint { font-size: 0.8125rem; color: var(--muted); }
 .edit-hint svg { vertical-align: -3px; }
@@ -537,8 +539,8 @@ select.chip.selected { color: var(--inverse-text); }
   .acc-section.span-1 .grid { grid-template-columns: minmax(0, 1fr); }
   .acc-section.span-2 .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .acc-section.span-3 .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .section-toggle h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .section-toggle .small { flex-shrink: 0; }
+  .section-bar h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .section-bar .small { flex-shrink: 0; }
 
   .card.list { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 10px; background: transparent; border-radius: 0; overflow: visible; }
   .card.list > .row { border: 0; border-radius: 16px; }

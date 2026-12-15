@@ -1,9 +1,9 @@
 import { useState } from 'preact/hooks';
-import { airWords, alarmWords, batteryText, describe, doorWarning, hasRemote, iconFor, isAlert, isEchoShow, isOn, tapAction } from '../accessory';
-import { airOf } from '../purifier';
+import { batteryText, describe, doorWarning, hasRemote, iconFor, isAlert, isEchoShow, isOn, tapAction } from '../accessory';
+import { detailRows, showTemp } from '../details';
 import { fahrenheit } from '../units';
 import { useApp } from '../context';
-import { toggle, updateLayout, type Arranged } from '../organizer';
+import { joinedIds, toggle, toggleFavorite, updateLayout, type Arranged } from '../organizer';
 import { Icon } from './Icon';
 import { PurifierControls } from './PurifierControls';
 import { Remote } from './Remote';
@@ -26,20 +26,6 @@ const actionLabel = (a: Arranged) => {
   }
 };
 
-const showTemp = (c: number) => (fahrenheit() ? `${Math.round(c * 9 / 5 + 32)}°F` : `${c.toFixed(1)}°C`);
-const words = (s: string) => s.replace(/([a-z])([A-Z])/g, '$1 $2');
-
-function formatValue(key: string, v: unknown): string {
-  if (typeof v === 'boolean') return v ? 'Yes' : 'No';
-  if (typeof v === 'number' && /Temperature/.test(key)) return showTemp(v);
-  if (typeof v === 'number' && /Humidity|Brightness|Battery|Position|RotationSpeed|Saturation/.test(key)) return `${Math.round(v)}%`;
-  if (v === null || v === undefined) return '–';
-  if (/Detected$|^Status(Fault|Tampered)$/.test(key)) return Number(v) ? 'Yes' : 'No';
-  if (key === 'AirQuality') return airWords[Number(v)] ?? String(v);
-  if (/^SecuritySystem(Current|Target)State$/.test(key)) return alarmWords[Number(v)] ?? String(v);
-  return String(v);
-}
-
 export function AccessorySheet({ a, rooms, set, onClose }: Props) {
   const { synced } = useApp();
   const [name, setName] = useState(a.name);
@@ -48,8 +34,7 @@ export function AccessorySheet({ a, rooms, set, onClose }: Props) {
   const action = tapAction(a);
   const shownControls = new Set(['On', 'Active', 'Brightness', 'RotationSpeed', 'TargetPosition', 'TargetTemperature', 'TargetDoorState', 'LockTargetState', 'RemoteKey', 'SecuritySystemTargetState', 'ActiveIdentifier', 'ConfiguredName',
     ...(a.type === 'AirPurifier' ? ['TargetAirPurifierState', 'LockPhysicalControls'] : [])]);
-  const air = airOf(a); // its measurements belong under the purifier's details
-  const readings = [...Object.entries(a.values), ...Object.entries(air?.values ?? {}).filter(([k]) => /Density$/.test(k))].filter(([k]) => (!shownControls.has(k) || !w.includes(k)) && k !== 'StatusLowBattery');
+  const readings = detailRows(a, (k) => shownControls.has(k) && w.includes(k));
 
   const saveName = () => {
     const n = name.trim();
@@ -67,6 +52,7 @@ export function AccessorySheet({ a, rooms, set, onClose }: Props) {
     if (!r) return;
     updateLayout((l) => {
       const roomsMap = { ...l.rooms };
+      for (const id of joinedIds(a)) delete roomsMap[id]; // this choice is for the whole tile
       if (r === (l.renamedRooms[a.originalRoom] || a.originalRoom)) delete roomsMap[a.id];
       else roomsMap[a.id] = r;
       return { rooms: roomsMap, roomOrder: l.roomOrder.includes(r) ? l.roomOrder : [...l.roomOrder, r] };
@@ -136,18 +122,10 @@ export function AccessorySheet({ a, rooms, set, onClose }: Props) {
         </div>
       )}
 
-      {readings.length > 0 && (
-        <details class="readings">
-          <summary>Details</summary>
-          <dl>
-            {readings.map(([k, v]) => (
-              <div key={k} class="reading"><dt>{words(k)}</dt><dd>{formatValue(k, v)}</dd></div>
-            ))}
-            {a.doorSensor && <div class="reading"><dt>Door sensor</dt><dd>{a.doorSensor.open ? 'Open' : 'Closed'}</dd></div>}
-            <div class="reading"><dt>Type</dt><dd>{words(a.type)}</dd></div>
-          </dl>
-        </details>
-      )}
+      <details class="readings">
+        <summary>Details</summary>
+        <dl>{readings.map(([label, value]) => <div key={label} class="reading"><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+      </details>
 
       <div class="org">
         <div class="list-label">Organize</div>
@@ -178,7 +156,7 @@ export function AccessorySheet({ a, rooms, set, onClose }: Props) {
           </label>
           <div class="org-row">
             <span id={`fav-${a.id}`}>Show in Favorites</span>
-            <button role="switch" aria-checked={a.favorite} aria-labelledby={`fav-${a.id}`} class="switch" onClick={() => toggle('favorites', a.id)} />
+            <button role="switch" aria-checked={a.favorite} aria-labelledby={`fav-${a.id}`} class="switch" onClick={() => toggleFavorite(a)} />
           </div>
           <div class="org-row">
             <span id={`hide-${a.id}`}>Hide accessory</span>

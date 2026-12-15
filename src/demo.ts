@@ -1,5 +1,6 @@
 // A pretend Homebridge server, so the app can be tried without one.
 
+import { joinClimate } from './climate';
 import { foldDevices } from './devices';
 import { joinPurifiers } from './purifier';
 import type { Pairing } from './pairing';
@@ -56,6 +57,8 @@ export class DemoApi implements Backend {
     { id: 'pur-l', name: 'Kitchen Air Purifier Led', type: 'Lightbulb', room: 'Kitchen', device: 'pur', writable: ['On', 'Brightness'], values: { On: true, Brightness: 100 } },
     { id: 'pur-n', name: 'Kitchen Air Purifier Night Mode', type: 'Switch', room: 'Kitchen', device: 'pur', writable: ['On'], values: { On: false } },
     { id: 'alarm', name: 'Alarm', type: 'SecuritySystem', room: 'Outside', writable: ['SecuritySystemTargetState'], values: { SecuritySystemCurrentState: 0, SecuritySystemTargetState: 0 } },
+    { id: 'attic-t', name: 'Bedroom Meter', type: 'TemperatureSensor', room: 'Bedroom', device: 'meter', writable: [], values: { CurrentTemperature: 22.5 } },
+    { id: 'attic-h', name: 'Bedroom Meter', type: 'HumiditySensor', room: 'Bedroom', device: 'meter', writable: [], values: { CurrentRelativeHumidity: 45 } },
     { id: 'humid', name: 'Humidity', type: 'HumiditySensor', room: 'Bedroom', writable: [], values: { CurrentRelativeHumidity: 44 } },
     { id: 'pendant', name: 'Pendant Lights', type: 'Lightbulb', room: 'Kitchen', writable: ['On', 'Brightness'], values: { On: true, Brightness: 100 } },
     { id: 'kettle', name: 'Kettle', type: 'Outlet', room: 'Kitchen', writable: ['On'], values: { On: false } }
@@ -82,7 +85,7 @@ export class DemoApi implements Backend {
 
   async accessories() {
     await wait(150);
-    return joinPurifiers(foldDevices(this.items.map((a) => ({ ...a, values: { ...a.values } }))));
+    return joinClimate(joinPurifiers(foldDevices(this.items.map((a) => ({ ...a, values: { ...a.values } })))));
   }
 
   async setValue(id: string, characteristic: string, value: unknown) {

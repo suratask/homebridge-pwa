@@ -12,7 +12,19 @@ function partName(part: Accessory, main: Accessory): string {
   return short || part.name;
 }
 
-/** Only joins entries of the same physical device, and only if it has exactly one purifier. */
+const plain = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase();
+
+/** Some plugins list a purifier's air sensor as a device of its own: "Bedroom Purifier" and "Bedroom Purifier Sensor". */
+function looseSensor(a: Accessory, list: Accessory[]): Accessory[] {
+  const bridge = a.device?.split('/')[0];
+  const purifiers = list.filter((x) => x.type === 'AirPurifier' && plain(x.name) === plain(a.name));
+  const found = list.filter((x) => x.type === 'AirQualitySensor' && x.device && x.device !== a.device && x.device.split('/')[0] === bridge && x.model === a.model
+    && [' sensor', ' air quality', ' air quality sensor'].some((end) => plain(x.name) === plain(a.name) + end)
+    && list.filter((y) => y.device === x.device).length === 1);
+  return purifiers.length === 1 && found.length === 1 ? found : [];
+}
+
+/** Joins entries of the same physical device if it has exactly one purifier, and a sensor that clearly belongs to it. */
 export function joinPurifiers(list: Accessory[]): Accessory[] {
   const joined = new Map<string, Accessory>();
   const used = new Set<string>();
@@ -20,7 +32,8 @@ export function joinPurifiers(list: Accessory[]): Accessory[] {
     if (a.type !== 'AirPurifier' || !a.device) continue;
     const same = list.filter((x) => x.device === a.device);
     if (same.filter((x) => x.type === 'AirPurifier').length !== 1) continue;
-    const parts = same.filter((x) => PARTS.has(x.type)).map((p) => ({ ...p, name: partName(p, a) }));
+    const own = same.filter((x) => PARTS.has(x.type));
+    const parts = [...own, ...(own.some((x) => x.type === 'AirQualitySensor') ? [] : looseSensor(a, list))].map((p) => ({ ...p, name: partName(p, a) }));
     if (!parts.length) continue;
     parts.forEach((p) => used.add(p.id));
     joined.set(a.id, { ...a, parts });

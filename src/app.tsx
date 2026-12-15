@@ -5,6 +5,7 @@ import { Ctx, type AppContext, type Question } from './context';
 import { MessageCtx } from './message';
 import { disablePush } from './push';
 import { startSync, type SyncState } from './sync';
+import { roomFromHash } from './room';
 import { useUpdateReady } from './update';
 import { Login } from './screens/Login';
 import { Home } from './screens/Home';
@@ -26,13 +27,14 @@ function initialBackend(): Backend | null {
 }
 
 function tabFromHash(): Tab {
-  const t = location.hash.replace('#/', '') as Tab;
+  const t = location.hash.split('/')[1] as Tab;
   return tabs.includes(t) ? t : 'home';
 }
 
 export function App() {
   const [api, setApi] = useState<Backend | null>(initialBackend);
   const [tab, setTab] = useState<Tab>(tabFromHash);
+  const [room, setRoom] = useState(() => roomFromHash(location.hash));
   const [message, setMessage] = useState<string | null>(null);
   const [question, setQuestion] = useState<(Question & { answer: (yes: boolean) => void }) | null>(null);
   const [sync, setSync] = useState<SyncState>({ status: 'off' });
@@ -40,12 +42,12 @@ export function App() {
   const updateReady = useUpdateReady();
 
   useEffect(() => {
-    const onHash = () => setTab(tabFromHash());
+    const onHash = () => { setTab(tabFromHash()); setRoom(roomFromHash(location.hash)); };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
 
-  useEffect(() => { document.title = api ? `${tab[0].toUpperCase()}${tab.slice(1)} · Homebridge` : 'Homebridge'; }, [api, tab]);
+  useEffect(() => { document.title = api ? `${room ?? `${tab[0].toUpperCase()}${tab.slice(1)}`} · Homebridge` : 'Homebridge'; }, [api, tab, room]);
 
   useEffect(() => {
     if (!message) return;
@@ -107,7 +109,7 @@ export function App() {
         <main class="screen">
           {update}
           {tab === 'home' && <Home />}
-          {tab === 'accessories' && <Accessories />}
+          {tab === 'accessories' && <Accessories room={room} />}
           {tab === 'activity' && <Activity />}
           {tab === 'plugins' && <Plugins />}
           {tab === 'logs' && <Logs />}
