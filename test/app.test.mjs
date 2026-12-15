@@ -5,11 +5,11 @@ import { createServer } from 'vite';
 
 const memory = new Map();
 Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: (k) => memory.get(k) ?? null, setItem: (k, v) => memory.set(k, String(v)), removeItem: (k) => memory.delete(k) } });
-let vite, acc, gar, dev, pair, org, sync, chart, log, pur, cli, det, room;
+let vite, acc, gar, dev, pair, org, sync, chart, log, pur, cli, det, room, echo;
 before(async () => {
   vite = await createServer({ configFile: false, logLevel: 'error', server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', optimizeDeps: { noDiscovery: true } });
   const load = (f) => vite.ssrLoadModule(`/src/${f}.ts`);
-  acc = await load('accessory'); gar = await load('garage'); dev = await load('devices'); pair = await load('pairing'); org = await load('organizer'); sync = await load('sync'); chart = await load('chart'); log = await load('changelog'); pur = await load('purifier'); cli = await load('climate'); det = await load('details'); room = await load('room');
+  acc = await load('accessory'); gar = await load('garage'); dev = await load('devices'); pair = await load('pairing'); org = await load('organizer'); sync = await load('sync'); chart = await load('chart'); log = await load('changelog'); pur = await load('purifier'); cli = await load('climate'); echo = await load('echo'); det = await load('details'); room = await load('room');
 });
 after(() => vite.close());
 
@@ -101,6 +101,16 @@ test('choices made for an entry still count after it joined another tile', () =>
   assert.deepEqual(org.favoritesOf(all, l).map((x) => x.id), ['opener'], 'once, not twice');
   org.updateLayout(() => l); org.toggleFavorite(all[0]); assert.deepEqual(org.getLayout().favorites, ['gone']);
   org.updateLayout(() => blank);
+});
+
+test("an Echo's Do Not Disturb and shortcut switches belong to its tile", () => {
+  const tv = (n) => a(n, 'Television', { device: n, model: 'Echo Show with Fire TV', writable: ['RemoteKey'] });
+  const sw = (n, model) => a(n, 'Switch', { device: n, model, writable: ['On'], values: { On: true } });
+  const D = 'Echo Do Not Disturb', S = 'Echo shortcut';
+  const list = echo.joinEchos([tv('Bath Echo'), tv('Guest Bath Echo'), sw('Guest Bath Echo Do Not Disturb', D), sw('Bath Echo Netflix', S), sw('Den Echo Do Not Disturb', D), sw('Garage', 'Echo announcement'), sw('Bath Echo Do Not Disturb', 'Lamp')]);
+  assert.deepEqual(list.map((x) => [x.id, (x.parts ?? []).map((p) => p.id)]), [['Bath Echo', ['Bath Echo Netflix']], ['Guest Bath Echo', ['Guest Bath Echo Do Not Disturb']],
+    ['Den Echo Do Not Disturb', []], ['Garage', []], ['Bath Echo Do Not Disturb', []]]);
+  assert.equal(echo.doNotDisturb(list[1]).values.On, true); assert.equal(echo.doNotDisturb(list[0]), undefined);
 });
 
 test('details are in plain words', () => {

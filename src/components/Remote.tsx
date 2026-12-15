@@ -1,5 +1,7 @@
 import type { Accessory } from '../api';
+import { doNotDisturb } from '../echo';
 import { Icon } from './Icon';
+import { Toggle } from './PurifierControls';
 
 const KEY = { UP: 4, DOWN: 5, LEFT: 6, RIGHT: 7, SELECT: 8, BACK: 9, PLAY_PAUSE: 11 };
 
@@ -18,6 +20,7 @@ export function Remote({ a, simple, set }: Props) {
   const on = a.values.Active === 1;
   // An Echo's "Fire TV" input does the same as the Home button.
   const inputs = (a.inputs ?? []).filter((i) => !simple || i.id !== 1);
+  const quiet = doNotDisturb(a);
   return (
     <div class="remote" role="group" aria-label="Remote">
       {!simple && a.writable.includes('Active') && (
@@ -49,6 +52,11 @@ export function Remote({ a, simple, set }: Props) {
             const chosen = !simple && a.values.ActiveIdentifier === i.id;
             return <button key={i.id} class={`btn${chosen ? ' on' : ''}`} aria-pressed={simple ? undefined : chosen} onClick={() => send(a, 'ActiveIdentifier', i.id)}>{i.name}</button>;
           })}
+        </div>
+      )}
+      {quiet && (
+        <div class="card list org-list">
+          <Toggle id={`dnd-${a.id}`} label="Do Not Disturb" on={!!quiet.values.On} onChange={(on) => send(quiet, 'On', on)} />
         </div>
       )}
       {simple && <p class="muted small">Home opens the Fire TV home screen. If Play / Pause does nothing the first time, press it again.</p>}

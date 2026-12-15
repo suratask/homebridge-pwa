@@ -2,6 +2,9 @@
 export interface Release { version: string; date: string; items: string[] }
 
 export const releases: Release[] = [
+  { version: '1.6.0', date: '2026-12-15', items: [
+    "Do Not Disturb is in each Echo Show's remote. It needs version 0.3.0 of the Echo Show plugin."
+  ] },
   { version: '1.5.1', date: '2026-12-15', items: [
     'Dust (PM10) and chemical vapors no longer show as 0 on purifiers that cannot measure them.'
   ] },

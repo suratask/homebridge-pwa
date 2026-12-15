@@ -5,7 +5,7 @@ import { Slider } from './Slider';
 
 interface Props { a: Accessory; set: (a: never, characteristic: string, value: unknown) => void }
 
-function Toggle({ id, label, on, onChange }: { id: string; label: string; on: boolean; onChange: (on: boolean) => void }) {
+export function Toggle({ id, label, on, onChange }: { id: string; label: string; on: boolean; onChange: (on: boolean) => void }) {
   return (
     <div class="org-row">
       <span id={id}>{label}</span>

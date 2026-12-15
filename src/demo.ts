@@ -1,6 +1,7 @@
 // A pretend Homebridge server, so the app can be tried without one.
 
 import { joinClimate } from './climate';
+import { joinEchos } from './echo';
 import { foldDevices } from './devices';
 import { joinPurifiers } from './purifier';
 import type { Pairing } from './pairing';
@@ -38,6 +39,7 @@ export class DemoApi implements Backend {
     { id: 'echo-i1', name: 'Fire TV', type: 'InputSource', room: 'Kitchen', device: 'echo', writable: [], values: { Identifier: 1 } },
     { id: 'echo-i2', name: 'Netflix', type: 'InputSource', room: 'Kitchen', device: 'echo', writable: [], values: { Identifier: 2 } },
     { id: 'echo-i3', name: 'Show the front door', type: 'InputSource', room: 'Kitchen', device: 'echo', writable: [], values: { Identifier: 3 } },
+    { id: 'echo-d', name: 'Kitchen Echo Show Do Not Disturb', type: 'Switch', room: 'Kitchen', device: 'echo-d', model: 'Echo Do Not Disturb', writable: ['On'], values: { On: false } },
     { id: 'echo-s', name: 'Kitchen Echo Speaker', type: 'TelevisionSpeaker', room: 'Kitchen', device: 'echo', writable: ['VolumeSelector', 'Mute'], values: { Mute: false } },
     { id: 'siren', name: 'Patio Siren', type: 'Switch', room: 'Outside', writable: ['On'], values: { On: false } },
     { id: 'thermo', name: 'Thermostat', type: 'Thermostat', room: 'Living Room', writable: ['TargetTemperature'],
@@ -85,7 +87,7 @@ export class DemoApi implements Backend {
 
   async accessories() {
     await wait(150);
-    return joinClimate(joinPurifiers(foldDevices(this.items.map((a) => ({ ...a, values: { ...a.values } })))));
+    return joinEchos(joinClimate(joinPurifiers(foldDevices(this.items.map((a) => ({ ...a, values: { ...a.values } }))))));
   }
 
   async setValue(id: string, characteristic: string, value: unknown) {
