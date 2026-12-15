@@ -44,6 +44,7 @@ export class Watcher {
     this.events = this.loadEvents();
     this.trends = new Trends(store, now);
     this.readings = [];
+    this.also = []; // other checks that run along: { tick() }
   }
 
   loadEvents() {
@@ -59,6 +60,7 @@ export class Watcher {
   start() {
     const loop = async () => {
       try { await this.tick(); } catch (e) { console.error(`Activity check failed: ${e.message}`); }
+      for (const x of this.also) { try { await x.tick(); } catch (e) { console.error(`A check failed: ${e.message}`); } }
       this.timer = setTimeout(loop, EVERY);
     };
     loop();

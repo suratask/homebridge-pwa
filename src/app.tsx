@@ -6,6 +6,7 @@ import { MessageCtx } from './message';
 import { disablePush } from './push';
 import { startSync, type SyncState } from './sync';
 import { roomFromHash } from './room';
+import { resume } from './updateJob';
 import { useUpdateReady } from './update';
 import { Login } from './screens/Login';
 import { Home } from './screens/Home';
@@ -60,6 +61,9 @@ export function App() {
     const s = syncer.current = startSync(api, api.user, setSync);
     return () => { s.stop(); syncer.current = null; setSync({ status: 'off' }); };
   }, [api]);
+
+  // The app may have been closed while an update was being checked.
+  useEffect(() => { if (api) resume(api); }, [api]);
 
   const signOut = useCallback(() => {
     tokenStore.clear();

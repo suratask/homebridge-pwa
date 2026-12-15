@@ -429,7 +429,7 @@ button.pair-row:focus-visible { outline-offset: -2px; }
 .room-row { gap: 6px; min-height: 56px; padding: 6px 8px 6px 14px; }
 .room-name { flex: 1; min-width: 0; height: 2.5rem; border: 0; background: transparent; color: var(--text); font-size: 1rem; font-weight: 600; outline: 0; }
 .room-name:focus { color: var(--blue); }
-.icon-btn { width: 40px; min-height: 40px; padding: 0; border-radius: 10px; background: var(--card-2); }
+.icon-btn { width: 40px; flex-shrink: 0; min-height: 40px; padding: 0; border-radius: 10px; background: var(--card-2); }
 .sheet .stepper .btn.round { width: 52px; justify-content: center; }
 .sheet .icon-btn { width: 40px; justify-content: center; }
 
@@ -571,3 +571,38 @@ select.chip.selected { color: var(--inverse-text); }
   .tab.active { background: var(--card-2); }
   .tab:not(.active):hover { color: var(--text); }
 }
+
+/* Night check, updates, plugin settings and cameras */
+.night-card { width: 100%; border: 0; text-align: left; cursor: pointer; color: var(--text); }
+.night-card .grow > span { display: block; }
+.night-card > svg { color: var(--muted); flex-shrink: 0; }
+.banner-icon.ok { color: var(--green); background: color-mix(in srgb, var(--green) var(--tint), transparent); }
+.banner-icon.warn { color: var(--orange); background: color-mix(in srgb, var(--orange) var(--tint), transparent); }
+.night-row { justify-content: flex-start; min-height: 60px; }
+.night-row > svg { flex-shrink: 0; color: var(--muted); }
+.sheet .night-row .btn { width: auto; justify-content: center; }
+.sheet .readings .org-row { padding: 0; }
+.left { text-align: left; }
+.all-good { display: flex; align-items: center; gap: 10px; margin: 0; }
+.all-good svg { color: var(--green); flex-shrink: 0; }
+.steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.steps li { display: flex; align-items: center; gap: 10px; }
+.steps .later { color: var(--muted); }
+.steps .now { font-weight: 600; }
+.step-mark { width: 22px; height: 22px; flex-shrink: 0; border-radius: 50%; display: grid; place-items: center; border: 2px solid var(--outline); }
+.finished .step-mark { border-color: var(--green); color: var(--green); }
+.failed .step-mark { border-color: var(--red); color: var(--red); }
+.now .step-mark { border-color: var(--blue); border-right-color: transparent; animation: turn 1s infinite linear; }
+@keyframes turn { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .now .step-mark { animation: none; border-right-color: var(--blue); } }
+.setting { display: flex; flex-direction: column; gap: 6px; }
+.setting > p { margin: 0 4px; }
+.setting-rows { padding: 10px; display: flex; flex-direction: column; gap: 10px; }
+.setting-row { display: flex; align-items: center; gap: 8px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.setting-row > .grow { display: flex; flex-direction: column; gap: 6px; }
+.setting-row input { width: 100%; height: 2.75rem; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--text); font-size: 1rem; }
+.sheet .setting-row .btn { width: 44px; flex-shrink: 0; justify-content: center; }
+.camera-picture { position: relative; max-width: 640px; aspect-ratio: 16 / 9; border-radius: 20px; overflow: hidden; background: var(--card); }
+.camera-picture img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.camera-empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }
+.camera-again, .sheet .camera-again { position: absolute; right: 10px; bottom: 10px; width: 44px; justify-content: center; background: rgba(0, 0, 0, .6); color: #fff; }

@@ -5,11 +5,11 @@ import { createServer } from 'vite';
 
 const memory = new Map();
 Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: (k) => memory.get(k) ?? null, setItem: (k, v) => memory.set(k, String(v)), removeItem: (k) => memory.delete(k) } });
-let vite, acc, gar, dev, pair, org, sync, chart, log, pur, cli, det, room, echo;
+let vite, acc, gar, dev, pair, org, sync, chart, log, pur, cli, det, room, echo, night, inv;
 before(async () => {
   vite = await createServer({ configFile: false, logLevel: 'error', server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', optimizeDeps: { noDiscovery: true } });
   const load = (f) => vite.ssrLoadModule(`/src/${f}.ts`);
-  acc = await load('accessory'); gar = await load('garage'); dev = await load('devices'); pair = await load('pairing'); org = await load('organizer'); sync = await load('sync'); chart = await load('chart'); log = await load('changelog'); pur = await load('purifier'); cli = await load('climate'); echo = await load('echo'); det = await load('details'); room = await load('room');
+  acc = await load('accessory'); gar = await load('garage'); dev = await load('devices'); pair = await load('pairing'); org = await load('organizer'); sync = await load('sync'); chart = await load('chart'); log = await load('changelog'); pur = await load('purifier'); cli = await load('climate'); echo = await load('echo'); det = await load('details'); room = await load('room'); night = await load('night'); inv = await load('inventory');
 });
 after(() => vite.close());
 
@@ -255,4 +255,34 @@ test('the inside temperature leaves out sensors outdoors and in the garage', () 
   const outside = [t('Outdoor Temperature', 1), t('Garage Temperature', 5), t('Meter', 2, 'Patio'), t('Front', 3, 'R', { originalName: 'Outside Meter' })];
   assert.ok(inside(rooms)); assert.equal(inside([...rooms, ...outside]), inside(rooms));
   assert.equal(inside(outside), undefined, 'no inside sensor, no inside temperature');
+});
+
+test('the night check lists what is open, unlocked or on, but not what may stay on', () => {
+  const t = (id, type, values, o = {}) => ({ ...a(id, type, { values, at: `A/1/${id}`, ...o }), hidden: false, originalName: id });
+  const all = [t('Lamp', 'Lightbulb', { On: 1 }, { writable: ['On'] }), t('Plug', 'Outlet', { On: 0 }), t('Front', 'LockMechanism', { LockCurrentState: 0 }, { writable: ['LockTargetState'] }),
+    t('Door', 'ContactSensor', { ContactSensorState: 1 }), t('Purifier', 'AirPurifier', { Active: 1 }), t('Fan', 'Fan', { On: 1 }),
+    t('Echo', 'Television', { Active: 1 }, { model: 'Echo Show with Fire TV' }), { ...t('Attic', 'Lightbulb', { On: 1 }), hidden: true },
+    t('Garage', 'GarageDoorOpener', { CurrentDoorState: 1 }, { writable: ['TargetDoorState'], doorSensor: { id: 's', at: 'B/2/3', open: true, disagrees: false } })];
+  const names = (skip) => night.needsAttention(all, skip).map((x) => x.name);
+  assert.deepEqual(names([]), ['Lamp', 'Front', 'Door', 'Garage']);
+  assert.deepEqual(names(['Lamp']), ['Front', 'Door', 'Garage']);
+  assert.equal(night.nightSummary(night.needsAttention(all, [])), '2 open · Front unlocked · Lamp on');
+  assert.equal(night.nightSummary([]), 'Nothing open or left on');
+  assert.deepEqual(night.nightItems(all, ['Lamp']).map((x) => x.name), ['Door', 'Front', 'Garage', 'Plug']);
+  assert.deepEqual(night.nightItems(all, []).find((x) => x.name === 'Garage').at, ['A/1/Garage', 'B/2/3']);
+  const fix = (id) => { const f = night.settle(all.find((x) => x.id === id)); return f && [f.characteristic, f.value]; };
+  assert.deepEqual([fix('Lamp'), fix('Front'), fix('Garage'), fix('Door')], [['On', false], ['LockTargetState', 1], ['TargetDoorState', 1], null], 'never opens or unlocks');
+});
+
+test('after an update, devices that did not come back are named', () => {
+  const d = (bridge, name) => ({ bridge, name });
+  const before = [d('A', 'Lamp'), d('A', 'Lamp'), d('B', 'Fan')];
+  assert.deepEqual(inv.missing(before, [...before, d('C', 'New')]), []);
+  assert.deepEqual(inv.missing(before, [d('A', 'Lamp'), d('C', 'Fan')]), [d('A', 'Lamp'), d('B', 'Fan')]);
+});
+
+test('arrangements saved before the night check existed still merge', () => {
+  const old = { names: {}, rooms: {}, renamedRooms: {}, roomOrder: [], order: [], hidden: ['h'], favorites: [] };
+  const out = sync.merge(old, { ...old, nightSkip: ['x'] }, old);
+  assert.deepEqual([out.hidden, out.nightSkip], [['h'], ['x']]);
 });

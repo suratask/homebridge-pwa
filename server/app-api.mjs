@@ -3,6 +3,9 @@
 import crypto from 'node:crypto';
 import { RANGES } from './trends.mjs';
 import { createKeys, send, validSubscription } from './push.mjs';
+import { validTime, validZone } from './night.mjs';
+import { loadSettings, saveSettings, validPlugin } from './settings.mjs';
+import { picture } from './camera.mjs';
 
 const MAX_BODY = 256 * 1024;
 const MAX_PHONES = 20;
@@ -26,22 +29,25 @@ const map = (v) => Object.fromEntries(Object.entries(v && typeof v === 'object' 
 /** Keeps only the known parts of a layout. */
 export const cleanLayout = (l = {}) => ({
   names: map(l.names), rooms: map(l.rooms), renamedRooms: map(l.renamedRooms),
-  roomOrder: strings(l.roomOrder), order: strings(l.order), hidden: strings(l.hidden), favorites: strings(l.favorites)
+  roomOrder: strings(l.roomOrder), order: strings(l.order), hidden: strings(l.hidden), favorites: strings(l.favorites), nightSkip: strings(l.nightSkip)
 });
 
 export const cleanPrefs = (p = {}) => ({
   garage: p.garage !== false, battery: p.battery !== false, plugins: p.plugins !== false,
-  garageMinutes: [5, 10, 15, 30, 60].includes(p.garageMinutes) ? p.garageMinutes : 10
+  garageMinutes: [5, 10, 15, 30, 60].includes(p.garageMinutes) ? p.garageMinutes : 10,
+  updates: p.updates !== false,
+  night: p.night === true && validZone(p.timeZone), nightTime: validTime(p.nightTime) ? p.nightTime : '22:30', timeZone: validZone(p.timeZone) ? p.timeZone : 'UTC'
 });
 
 export class AppApi {
-  constructor({ store, verify, post }) {
-    Object.assign(this, { store, verify, post });
+  constructor({ store, verify, post, ui, storage }) {
+    Object.assign(this, { store, verify, post, ui, storage });
     this.sessions = new Map(); // hash of token → { user, admin, until }
     this.phones = store.read('phones.json', []);
     this.vapid = store.read('push-keys.json', null);
     if (!this.vapid) { this.vapid = createKeys(); store.write('push-keys.json', this.vapid); }
     this.watcher = null;
+    this.night = null;
   }
 
   /** The signed-in person as { user, admin }, or null. */
@@ -93,6 +99,8 @@ export class AppApi {
       try { person = await this.person(req); } catch { return reply(502, { message: "Can't reach Homebridge." }); }
       if (!person) return reply(401, { message: 'Sign in first.' });
       const { user, admin } = person;
+      const ui = (method, path, data) => this.ui(req.headers.authorization, method, path, data);
+      const query = (name) => new URL(req.url, 'http://x').searchParams.get(name) ?? '';
       const route = `${req.method} ${req.url.split('?')[0]}`;
       const body = req.method === 'GET' ? null : await readBody(req);
       switch (route) {
@@ -102,7 +110,8 @@ export class AppApi {
           const current = all[user] ?? { rev: 0 };
           // Someone else saved in the meantime: send theirs back instead of losing it.
           if (body.rev !== current.rev) return reply(409, current);
-          const saved = { rev: current.rev + 1, layout: cleanLayout(body.layout) };
+          // A device that still has an older version of the app doesn't know about the night check.
+          const saved = { rev: current.rev + 1, layout: cleanLayout({ nightSkip: current.layout?.nightSkip, ...body.layout }) };
           Object.defineProperty(all, user, { value: saved, enumerable: true, configurable: true, writable: true });
           this.store.write('layouts.json', all);
           return reply(200, saved);
@@ -116,6 +125,22 @@ export class AppApi {
         case 'DELETE /app/activity':
           if (!admin) return reply(403, { message: 'Only a Homebridge administrator can clear activity.' });
           this.watcher?.clear(); return reply(200, {});
+        case 'GET /app/night': return reply(200, { unseen: this.night ? await this.night.unseen(user) : [] });
+        case 'PUT /app/night': this.night?.save(user, body.items); return reply(200, {});
+        case 'GET /app/settings': case 'PUT /app/settings': {
+          if (!admin) return reply(403, { message: 'Only a Homebridge administrator can change plugin settings.' });
+          const plugin = body ? body.plugin : query('plugin');
+          if (!validPlugin(plugin)) return reply(400, { message: 'Unknown plugin.' });
+          if (body) { await saveSettings(ui, plugin, body.changes); return reply(200, {}); }
+          const { state, fields = [], elsewhere = [] } = await loadSettings(ui, plugin);
+          return reply(200, { state, fields, elsewhere });
+        }
+        case 'GET /app/camera': {
+          if (!this.storage) return reply(404, { message: 'Camera pictures are turned off on this server.' });
+          const image = await picture(this.storage, await ui('GET', '/api/accessories'), query('id'));
+          res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Content-Length': image.length, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+          return res.end(image);
+        }
         case 'GET /app/push': return reply(200, { publicKey: this.vapid.publicKey, available: !!this.watcher });
         case 'PUT /app/push': {
           if (!validSubscription(body.subscription)) return reply(400, { message: "This browser's notification service isn't supported." });

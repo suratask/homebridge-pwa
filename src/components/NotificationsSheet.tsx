@@ -5,13 +5,15 @@ import { defaultPrefs, disablePush, enablePush, isSubscribed, pushProblem, saveP
 import { Icon } from './Icon';
 import { Sheet } from './Sheet';
 
-const kinds: [keyof Prefs & ('garage' | 'battery' | 'plugins'), string][] = [
-  ['garage', 'Garage left open'], ['battery', 'Low battery'], ['plugins', 'Plugin stopped']
+const kinds: [keyof Prefs & ('garage' | 'battery' | 'plugins' | 'updates' | 'night'), string][] = [
+  ['garage', 'Garage left open'], ['battery', 'Low battery'], ['plugins', 'Plugin stopped'],
+  ['updates', 'Updates available'], ['night', 'Night check at bedtime']
 ];
 
 export function NotificationsSheet({ onClose }: { onClose: () => void }) {
   const { api, toast } = useApp();
-  const [prefs, setPrefs] = useStored<Prefs>('hb.push', defaultPrefs);
+  const [saved, setPrefs] = useStored<Prefs>('hb.push', defaultPrefs);
+  const prefs = { ...defaultPrefs, ...saved }; // kinds added since then
   const [on, setOn] = useState<boolean | null>(null);
   const [key, setKey] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -57,7 +59,14 @@ export function NotificationsSheet({ onClose }: { onClose: () => void }) {
                 <Icon name="chevron" size={14} />
               </label>
             )}
+            {prefs.night && (
+              <label class="org-row">
+                <span>Bedtime</span>
+                <input type="time" required value={prefs.nightTime} onChange={(e) => { if (e.currentTarget.value) change({ nightTime: e.currentTarget.value }); }} />
+              </label>
+            )}
           </div>
+          {prefs.night && <p class="muted small">You only get the bedtime message if something is open, unlocked or still on.</p>}
           {on
             ? <button class="btn" disabled={busy} onClick={() => run(() => disablePush(api))}><Icon name="bell" /> Turn off on this device</button>
             : <button class="btn primary" disabled={busy || !key || on === null} onClick={() => run(async () => { await enablePush(api, key!, prefs); toast('Test notification sent.'); })}>{busy ? 'Turning on…' : 'Turn on for this device'}</button>}

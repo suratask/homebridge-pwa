@@ -3,8 +3,9 @@ import type { Bridge, Plugin } from '../api';
 import { useApp } from '../context';
 import { usePoll } from '../hooks';
 import { Icon } from '../components/Icon';
-import { Sheet } from '../components/Sheet';
-import { showJob, startUpdate, useJob } from '../updateJob';
+import { PluginSettingsSheet } from '../components/PluginSettingsSheet';
+import { UpdateSheet } from '../components/UpdateSheet';
+import { isBusy, showJob, startUpdate, useJob } from '../updateJob';
 
 const tints = ['#B35C00', '#8E44C9', '#2E8B57', '#5856D6', '#0A6BD6', '#C0392B'];
 const tintFor = (name: string) => tints[[...name].reduce((n, c) => n + c.charCodeAt(0), 0) % tints.length];
@@ -16,6 +17,7 @@ export function Plugins() {
   const bridges = usePoll(() => api.bridges(), 5000);
   const job = useJob();
   const [tab, setTab] = useState<'installed' | 'discover'>('installed');
+  const [settings, setSettings] = useState<Plugin | null>(null);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<Plugin[] | undefined>(undefined);
 
@@ -29,8 +31,10 @@ export function Plugins() {
 
   const pending = installed.data?.filter((p) => p.updateAvailable) ?? [];
 
-  const updating = !!job && !job.done;
-  const update = (names: string[]) => startUpdate(api, names, () => installed.reload());
+  const updating = isBusy(job);
+  const waiting = job?.step === 'restart' && !job.failed;
+  const update = (list: Plugin[]) => startUpdate(api, list.map((p) => ({ name: p.name, title: p.displayName, version: p.latestVersion })), () => installed.reload());
+  const ownOf = (p: Plugin) => bridges.data?.filter((b) => b.plugin === p.name) ?? [];
 
   const restartBridges = async (p: Plugin, own: Bridge[]) => {
     if (!(await ask({ title: `Restart ${p.displayName}?`, action: 'Restart', detail: 'Its accessories stop responding for a moment. Everything else keeps running.' }))) return;
@@ -39,11 +43,6 @@ export function Plugins() {
       toast(`${p.displayName} is restarting…`);
     } catch (e) { fail(e); }
     bridges.reload();
-  };
-
-  const restart = async () => {
-    showJob(false);
-    try { await api.restart(); toast('Homebridge is restarting…'); } catch (e) { fail(e); }
   };
 
   return (
@@ -61,31 +60,32 @@ export function Plugins() {
             <section class="card banner">
               <span class="banner-icon"><Icon name="download" size={22} /></span>
               <div class="grow">
-                <div class="banner-title">{pending.length ? `${pending.length} update${pending.length === 1 ? '' : 's'} available` : 'Everything is up to date'}</div>
-                <div class="muted small">{pending.length ? 'Restart Homebridge afterwards' : `${installed.data.length} plugins installed`}</div>
+                <div class="banner-title">{waiting ? 'Restart to finish the update' : pending.length ? `${pending.length} update${pending.length === 1 ? '' : 's'} available` : 'Everything is up to date'}</div>
+                <div class="muted small">{waiting ? job.titles.join(', ') : pending.length ? 'A backup is saved first' : `${installed.data.filter((p) => !p.core).length} plugins installed`}</div>
               </div>
-              {updating ? <button class="btn pill primary" onClick={() => showJob(true)}>Updating…</button>
-                : pending.length > 0 && <button class="btn pill primary" onClick={() => update(pending.map((p) => p.name))}>Update all</button>}
+              {updating || waiting ? <button class="btn pill primary" onClick={() => showJob(true)}>{waiting ? 'Continue' : 'Updating…'}</button>
+                : pending.length > 0 && <button class="btn pill primary" onClick={() => update(pending)}>Update all</button>}
             </section>
           )}
-          <div class="list-label">Installed{installed.data ? ` · ${installed.data.length}` : ''}</div>
+          <div class="list-label">Installed{installed.data ? ` · ${installed.data.filter((p) => !p.core).length}` : ''}</div>
           <ul class="card list">
             {installed.data === undefined && [0, 1, 2].map((i) => <li key={i} class="row skeleton-row" />)}
             {installed.data?.map((p) => {
-              const own = bridges.data?.filter((b) => b.plugin === p.name) ?? [];
+              const own = ownOf(p);
               const state = own.some((b) => b.state === 'down') ? 'down' : own.some((b) => b.state === 'pending') ? 'pending' : 'up';
               return (
               <li key={p.name} class="row">
                 <span class="plugin-mark" style={{ background: tintFor(p.name) }} aria-hidden="true">{letterFor(p)}</span>
                 <div class="grow min0">
-                  <div class="row-title">{p.name}</div>
+                  <div class="row-title">{p.core ? 'Homebridge' : p.name}</div>
                   <div class="row-sub">
                     {own.length > 0 && <><span class={`dot ${state === 'up' ? 'ok' : 'warn'}`} aria-hidden="true" />{{ up: 'Running', pending: 'Starting', down: 'Stopped' }[state]} · </>}
                     {p.updateAvailable ? `v${p.installedVersion} → v${p.latestVersion}` : `v${p.installedVersion ?? '?'}`}
                   </div>
                 </div>
-                {p.updateAvailable && <button class="btn pill" disabled={updating} onClick={() => update([p.name])}>Update</button>}
-                {own.length > 0 && <button class="btn icon-btn" aria-label={`Restart ${p.displayName}`} onClick={() => restartBridges(p, own)}><Icon name="restart" size={18} /></button>}
+                {p.updateAvailable && <button class="btn pill" disabled={updating || waiting} onClick={() => update([p])}>Update</button>}
+                {api.admin && !p.core && p.name !== 'homebridge-config-ui-x' && <button class="btn icon-btn" aria-label={`Settings of ${p.displayName}`} onClick={() => setSettings(p)}><Icon name="gear" size={18} /></button>}
+                {own.length > 0 && !p.updateAvailable && <button class="btn icon-btn" aria-label={`Restart ${p.displayName}`} onClick={() => restartBridges(p, own)}><Icon name="restart" size={18} /></button>}
               </li>
               );
             })}
@@ -118,16 +118,8 @@ export function Plugins() {
         </>
       )}
 
-      {job?.shown && (
-        <Sheet title={job.done ? (job.failed ? 'Update failed' : 'Update finished') : 'Updating…'} onClose={() => showJob(false)}>
-          <div class="muted small">{job.names.join(', ')}</div>
-          <pre class="terminal">{job.output || 'Starting…'}</pre>
-          {job.failed && <p class="error">{job.failed}</p>}
-          {job.done && !job.failed && <button class="btn primary" onClick={restart}>Restart Homebridge</button>}
-          {job.done && <button class="btn" onClick={() => showJob(false)}>{job.failed ? 'Close' : 'Later'}</button>}
-          {!job.done && <button class="btn" onClick={() => showJob(false)}>Hide and keep updating</button>}
-        </Sheet>
-      )}
+      {job?.shown && <UpdateSheet job={job} />}
+      {settings && <PluginSettingsSheet plugin={settings} own={ownOf(settings)} onClose={() => setSettings(null)} />}
     </>
   );
 }

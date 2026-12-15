@@ -26,7 +26,7 @@ export function joinGarages(list: Accessory[], now = Date.now()): Accessory[] {
     if (open === ((a.values.CurrentDoorState ?? DoorState.CLOSED) !== DoorState.CLOSED)) since.delete(a.id);
     else if (!since.has(a.id)) since.set(a.id, now);
     const disagrees = now - (since.get(a.id) ?? now) >= DISAGREE_AFTER;
-    joined.set(a.id, { ...a, name: doorName(a.name), battery: a.battery ?? s.battery, doorSensor: { id: s.id, open, disagrees } });
+    joined.set(a.id, { ...a, name: doorName(a.name), battery: a.battery ?? s.battery, doorSensor: { id: s.id, at: s.at, open, disagrees } });
   }
   return list.filter((a) => !used.has(a.id)).map((a) => joined.get(a.id) ?? a);
 }

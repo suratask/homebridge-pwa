@@ -18,9 +18,11 @@ An installable web app for your iPhone (or any phone) that manages your Homebrid
 - **Room pages:** tap a room name to see just that room, with its temperature, humidity and an All off button. All off asks first and never touches garage doors, locks, blinds, alarms or TVs.
 - **One thermometer:** temperature and humidity from the same device share a tile.
 - **One air purifier:** its light, Night Mode, air quality and filter are inside one tile instead of five. Touch and hold the tile to reach them.
-- **Notifications:** garage left open, low battery, plugin stopped. Turn them on per device under *Home → ⋯ → Notifications*. On iPhone this needs the app on your Home Screen and opened over HTTPS. They are not a replacement for your smoke, CO or burglar alarm.
+- **Night check:** one line on Home for everything that is still open, unlocked or on, with a button to settle each one. Choose what counts, and get a reminder at bedtime if you like. Accessories that Homebridge publishes on their own, such as a camera's light, show in the app but not in the reminder.
+- **Cameras:** a recent still picture on Home, the same one Apple Home shows. Nothing is stored.
+- **Notifications:** garage left open, low battery, plugin stopped, updates available, and the night check at bedtime. Turn them on per device under *Home → ⋯ → Notifications*. On iPhone this needs the app on your Home Screen and opened over HTTPS. They are not a replacement for your smoke, CO or burglar alarm.
 - **Backup:** saves Homebridge's own backup file to your device. It contains the passwords your plugins use.
-- **Plugins:** installed plugins, one-tap updates with live output, status and restart for plugins that run on their own bridge, and a search for new plugins.
+- **Plugins:** installed plugins, updates with live output that save a backup first and check afterwards that every device came back, simple settings (the gear; passwords stay on the Homebridge website), status and restart for plugins that run on their own bridge, and a search for new plugins.
 - **Logs:** live log stream, filtered by plugin, Warnings or Errors, with search, pause, download and share.
 - **Demo mode:** "Try the demo" on the sign-in screen runs the whole app on sample data.
 
@@ -68,7 +70,7 @@ The included server hosts the app and passes API calls to the Homebridge UI, so 
 |---|---|---|
 | `HOMEBRIDGE_URL` | `http://localhost:8581` | Where the Homebridge UI is |
 | `PORT` | `8582` | Port for this app |
-| `HB_STORAGE` | – | Folder with Homebridge's `config.json`. Needed for activity and notifications; only the bridge names and ports are used |
+| `HB_STORAGE` | – | Folder with Homebridge's `config.json`. Needed for activity and notifications; used for bridge names and ports, which plugin versions are installed, and a camera's setup code when you ask for its picture |
 | `DATA_DIR` | `./data` | Where layouts, activity, trends and notification settings are kept |
 | `TLS_CERT`, `TLS_KEY` | – | Certificate and key files, to serve over HTTPS |
 | `TLS_PFX`, `TLS_PASSPHRASE` | – | Or a .pfx/.p12 certificate bundle |
@@ -141,6 +143,8 @@ Vite serves the app with hot reload and passes `/api` and `/socket.io` to your H
 | `server/server.mjs` | Dependency-free static server with an API and WebSocket proxy |
 | `server/app-api.mjs` | Layout, activity and notification settings. Every request is checked against your Homebridge sign-in |
 | `server/watch.mjs`, `server/hap.mjs` | Reads sensors from Homebridge on the same machine, for activity and notifications |
+| `server/night.mjs`, `server/updates.mjs` | The bedtime reminder, and notices about new versions (asks registry.npmjs.org) |
+| `server/settings.mjs`, `server/camera.mjs` | Simple plugin settings, and camera pictures |
 | `server/push.mjs` | Web Push encryption and signing |
 
 ## What a web app can't do (compared with a native app)

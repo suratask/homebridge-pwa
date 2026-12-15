@@ -40,13 +40,14 @@ export interface Layout {
   roomOrder: string[];
   order: string[]; // accessory ids, in the order the person dragged them
   hidden: string[];
+  nightSkip: string[]; // left out of the night check
   favorites: string[];
   view: 'rooms' | 'types';
   collapsed: string[]; // section keys
 }
 
 const KEY = 'hb.layout';
-const empty: Layout = { names: {}, rooms: {}, renamedRooms: {}, roomOrder: [], order: [], hidden: [], favorites: [], view: 'rooms', collapsed: [] };
+const empty: Layout = { names: {}, rooms: {}, renamedRooms: {}, roomOrder: [], order: [], hidden: [], favorites: [], nightSkip: [], view: 'rooms', collapsed: [] };
 
 function load(): Layout {
   try {
@@ -85,8 +86,8 @@ export function useLayout(): Layout {
 }
 
 export function resetLayout() {
-  // Keeps favorites and the chosen view: only arranging is undone.
-  updateLayout(() => ({ ...empty, view: state.view, favorites: state.favorites }));
+  // Keeps favorites, the night check and the chosen view: only arranging is undone.
+  updateLayout(() => ({ ...empty, view: state.view, favorites: state.favorites, nightSkip: state.nightSkip }));
 }
 
 /** An accessory as the person has arranged it. `name` and `room` are the shown values. */
@@ -161,7 +162,7 @@ export function renameRoom(from: string, to: string) {
   });
 }
 
-export const toggle = (listKey: 'hidden' | 'favorites' | 'collapsed', id: string) =>
+export const toggle = (listKey: 'hidden' | 'favorites' | 'collapsed' | 'nightSkip', id: string) =>
   updateLayout((l) => ({ [listKey]: l[listKey].includes(id) ? l[listKey].filter((x) => x !== id) : [...l[listKey], id] }));
 
 export const toggleFavorite = (a: Arranged) => updateLayout((l) => {

@@ -4,26 +4,29 @@
 import type { Backend } from './api';
 import { getLayout, onLayoutChange, updateLayout, type Layout } from './organizer';
 
-const KEYS = ['names', 'rooms', 'renamedRooms', 'roomOrder', 'order', 'hidden', 'favorites'] as const;
+const KEYS = ['names', 'rooms', 'renamedRooms', 'roomOrder', 'order', 'hidden', 'favorites', 'nightSkip'] as const;
 export type Shared = Pick<Layout, (typeof KEYS)[number]>;
 interface Saved { rev: number; layout?: Shared }
 interface Known { user: string; rev: number; base: Shared }
 export type SyncState = { status: 'off' | 'on' } | { status: 'choose'; theirs: Saved };
 
 const KEY = 'hb.sync';
-export const pick = (l: Layout | Shared) => Object.fromEntries(KEYS.map((k) => [k, l[k]])) as unknown as Shared;
+/** Arrangements saved before a list existed don't have it. */
+const none = (k: string) => (['names', 'rooms', 'renamedRooms'].includes(k) ? {} : []);
+export const pick = (l: Layout | Shared) => Object.fromEntries(KEYS.map((k) => [k, l[k] ?? none(k)])) as unknown as Shared;
 const same = (a: unknown, b: unknown) => stable(a) === stable(b);
 const stable = (v: unknown): string => (v && typeof v === 'object' && !Array.isArray(v)
   ? `{${Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, x]) => `${k}:${stable(x)}`)}}` : JSON.stringify(v));
 export const isBlank = (s: Shared) => KEYS.every((k) => Object.keys(s[k]).length === 0);
 
 /** Puts the changes made here since `base` on top of what another device saved. */
-export function merge(base: Shared, mine: Shared, theirs: Shared): Shared {
+export function merge(...versions: [base: Shared, mine: Shared, theirs: Shared]): Shared {
+  const [base, mine, theirs] = versions.map(pick);
   const out = { ...theirs } as Record<string, unknown>;
   for (const k of KEYS) {
     const [b, m, t] = [base[k], mine[k], theirs[k]];
     if (same(b, m)) continue;
-    if (k === 'hidden' || k === 'favorites') {
+    if (k === 'hidden' || k === 'favorites' || k === 'nightSkip') {
       const [bs, ms, ts] = [b as string[], m as string[], t as string[]];
       // A changed order can't be merged item by item, so the newest one is used as it is.
       out[k] = ms.length === bs.length ? ms
@@ -64,6 +67,7 @@ export function startSync(api: Backend, user: string, onState: (s: SyncState) =>
     busy = true;
     try {
       const theirs = await api.app<Saved>('GET', '/app/layout');
+      if (theirs.layout) theirs.layout = pick(theirs.layout);
       if (stopped) return;
       const k = known();
       const mine = pick(getLayout());

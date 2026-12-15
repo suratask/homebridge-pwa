@@ -2,6 +2,13 @@
 export interface Release { version: string; date: string; items: string[] }
 
 export const releases: Release[] = [
+  { version: '1.7.0', date: '2026-12-15', items: [
+    'Safer updates: the app saves a backup first, and after the restart it checks that every device came back. Homebridge itself can be updated here too.',
+    'Night check on Home: what is still open, unlocked or on, with a button to settle each one. Choose what to check, and get a reminder at bedtime if you like.',
+    'Plugin settings: the gear on Plugins changes simple settings, such as Echo shortcuts. Passwords stay on the Homebridge website.',
+    'A recent picture from your cameras on Home.',
+    'Notifications when Homebridge or a plugin has an update.'
+  ] },
   { version: '1.6.0', date: '2026-12-15', items: [
     "Do Not Disturb is in each Echo Show's remote. It needs version 0.3.0 of the Echo Show plugin."
   ] },

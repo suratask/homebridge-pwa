@@ -1,8 +1,8 @@
 // Turning notifications on and off on this device.
 import type { Backend } from './api';
 
-export interface Prefs { garage: boolean; garageMinutes: number; battery: boolean; plugins: boolean }
-export const defaultPrefs: Prefs = { garage: true, garageMinutes: 10, battery: true, plugins: true };
+export interface Prefs { garage: boolean; garageMinutes: number; battery: boolean; plugins: boolean; updates: boolean; night: boolean; nightTime: string }
+export const defaultPrefs: Prefs = { garage: true, garageMinutes: 10, battery: true, plugins: true, updates: true, night: false, nightTime: '22:30' };
 
 const isIos = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 
@@ -15,6 +15,9 @@ export function pushProblem(): string | null {
   if (Notification.permission === 'denied') return "Notifications are blocked for this app. Allow them in your device's settings.";
   return null;
 }
+
+/** Bedtime is meant in the time zone this device is in. */
+const here = (prefs: Prefs) => ({ ...prefs, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
 
 const bytes = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
 
@@ -35,13 +38,13 @@ export async function enablePush(api: Backend, publicKey: string, prefs: Prefs) 
     return reg.pushManager.subscribe(options);
   });
   try {
-    await api.app('PUT', '/app/push', { subscription: subscription.toJSON(), prefs, test: true });
+    await api.app('PUT', '/app/push', { subscription: subscription.toJSON(), prefs: here(prefs), test: true });
   } catch (e) { await subscription.unsubscribe().catch(() => {}); throw e; }
 }
 
 export async function savePrefs(api: Backend, prefs: Prefs) {
   const s = await current();
-  if (s) await api.app('PUT', '/app/push', { subscription: s.toJSON(), prefs });
+  if (s) await api.app('PUT', '/app/push', { subscription: s.toJSON(), prefs: here(prefs) });
 }
 
 export async function disablePush(api: Backend) {

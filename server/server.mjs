@@ -21,6 +21,9 @@ import { fileURLToPath } from 'node:url';
 import { AppApi } from './app-api.mjs';
 import { Store } from './store.mjs';
 import { Watcher } from './watch.mjs';
+import { Night } from './night.mjs';
+import { Updates } from './updates.mjs';
+import { readStates } from './hap.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'dist');
 const target = new URL(process.env.HOMEBRIDGE_URL ?? 'http://localhost:8581');
@@ -88,25 +91,49 @@ function serveStatic(req, res) {
   else fs.createReadStream(file).pipe(res);
 }
 
-/** Asks the Homebridge UI whether a sign-in is still valid. */
-const verify = (token) => new Promise((resolve, reject) => {
-  const q = (secureTarget ? https : http).get({
-    hostname: target.hostname, port: targetPort, path: '/api/auth/check', rejectUnauthorized: false, timeout: 8000,
-    headers: { host: target.host, authorization: `Bearer ${token}` }
+/** Asks the Homebridge UI something as the signed-in person. */
+const askUi = (authorization, method, uiPath, data) => new Promise((resolve, reject) => {
+  const body = data === undefined ? null : JSON.stringify(data);
+  const q = (secureTarget ? https : http).request({
+    hostname: target.hostname, port: targetPort, path: uiPath, method, rejectUnauthorized: false, timeout: 15_000,
+    headers: { host: target.host, authorization, ...(body && { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) }) }
   }, (r) => {
-    r.resume();
-    if (r.statusCode === 200) resolve(true);
-    else if (r.statusCode === 401 || r.statusCode === 403) resolve(false);
-    else reject(new Error(`HTTP ${r.statusCode}`));
+    const parts = [];
+    r.on('data', (d) => parts.push(d));
+    r.on('error', reject);
+    r.on('end', () => {
+      let json = null;
+      try { json = JSON.parse(Buffer.concat(parts).toString()); } catch { /* not every answer has a body */ }
+      resolve({ status: r.statusCode, json });
+    });
   });
   q.on('timeout', () => q.destroy(new Error('timeout'))).on('error', reject);
+  q.end(body);
 });
 
+/** Whether a sign-in is still valid. */
+const verify = async (token) => {
+  const { status } = await askUi(`Bearer ${token}`, 'GET', '/api/auth/check');
+  if (status === 200) return true;
+  if (status === 401 || status === 403) return false;
+  throw new Error(`HTTP ${status}`);
+};
+const ui = async (...args) => {
+  const { status, json } = await askUi(...args).catch(() => { throw Object.assign(new Error("Can't reach Homebridge."), { status: 502 }); });
+  if (status >= 200 && status < 300) return json;
+  throw Object.assign(new Error(status === 403 ? "Homebridge didn't allow this." : `Homebridge couldn't do this (${status}).`), { status: status === 403 ? 403 : 502 });
+};
+
 const store = new Store(process.env.DATA_DIR ?? path.resolve(root, '..', 'data'));
-const appApi = new AppApi({ store, verify });
-if (process.env.HB_STORAGE) {
-  appApi.watcher = new Watcher({ configFile: path.join(process.env.HB_STORAGE, 'config.json'), store, notify: (wants, payload) => { appApi.notify(wants, payload).catch((e) => console.error(`Notification failed: ${e.message}`)); } });
-  appApi.watcher.start();
+const storage = process.env.HB_STORAGE;
+const appApi = new AppApi({ store, verify, ui, storage });
+if (storage) {
+  const configFile = path.join(storage, 'config.json');
+  const notify = (wants, payload) => { appApi.notify(wants, payload).catch((e) => console.error(`Notification failed: ${e.message}`)); };
+  const watcher = appApi.watcher = new Watcher({ configFile, store, notify });
+  appApi.night = new Night({ store, notify, phones: () => appApi.phones, readStates: () => readStates(configFile) });
+  watcher.also = [appApi.night, new Updates({ storage, store, notify, record: (...e) => watcher.record(...e) })];
+  watcher.start();
 }
 
 const handler = (req, res) => {

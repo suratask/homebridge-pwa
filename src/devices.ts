@@ -60,11 +60,12 @@ export function foldDevices(list: Accessory[]): Accessory[] {
   const shown = new Map<string, Accessory>();
   for (const parts of devices.values()) {
     const main = parts.filter((a) => !isSupporting(a));
+    const camera = parts.some((a) => a.type === 'CameraRTPStreamManagement') ? parts[0].device?.split('/')[0] : undefined;
     const source = parts.find((a) => BATTERY.has(a.type));
     // Homebridge calls a TV's speaker "Speaker" in its list.
     const speaker = parts.find((a) => PARTS.has(a.type) && a.writable.includes('VolumeSelector'));
     for (const part of main.length ? main : [standIn(parts)]) {
-      const a = part.type === 'Television' ? tv(part, parts, speaker) : part;
+      const a = part.type === 'Television' ? tv(part, parts, speaker) : camera ? { ...part, camera } : part;
       // Some sensors report a low battery themselves instead of having a battery entry.
       const battery = source ? batteryOf(source) : 'StatusLowBattery' in a.values ? batteryOf(a) : undefined;
       shown.set(a.id, battery ? { ...a, battery } : a);

@@ -76,6 +76,32 @@ export async function readValues(bridge, sensors) {
   return out;
 }
 
+// What "open", "unlocked" and "on" mean, by characteristic type.
+const ATTENTION = {
+  E: (v) => (v !== 1 ? 'open' : null), '6A': (v) => (v === 1 ? 'open' : null), '6D': (v) => (v > 0 ? 'open' : null),
+  '1D': (v) => (v !== 1 ? 'unlocked' : null), 25: (v) => (v ? 'on' : null), B0: (v) => (v ? 'on' : null)
+};
+
+/** "bridge/accessory/service" → "open", "unlocked", "on", or null if it needs no attention. */
+export function statesIn(bridge, accessories) {
+  const out = new Map();
+  for (const a of accessories ?? []) {
+    for (const s of a.services) {
+      const c = s.characteristics.find((x) => Object.hasOwn(ATTENTION, short(x.type)) && x.value !== undefined && x.value !== null);
+      if (c) out.set(`${bridge.username}/${a.aid}/${s.iid}`, ATTENTION[short(c.type)](Number(c.value)));
+    }
+  }
+  return out;
+}
+
+/** The same for every bridge in Homebridge's settings. Bridges that don't answer are left out. */
+export async function readStates(file) {
+  const maps = await Promise.all(loadBridges(file).map(async (b) => {
+    try { return statesIn(b, (await getJson(b.port, '/accessories')).accessories); } catch { return new Map(); }
+  }));
+  return new Map(maps.flatMap((m) => [...m]));
+}
+
 export const isListening = (port) => new Promise((resolve) => {
   const s = net.connect({ port, host: '127.0.0.1' });
   const done = (ok) => { s.destroy(); resolve(ok); };

@@ -5,6 +5,8 @@ import { usePoll } from '../hooks';
 import { arrange, favoritesOf, roomsOf, summarize, useLayout, type Arranged } from '../organizer';
 import { useAccessories } from '../useAccessories';
 import { GarageCard } from '../components/GarageCard';
+import { CameraPicture } from '../components/CameraPicture';
+import { NightCard, NightSheet, useNightItems } from '../components/NightCheck';
 import { Tile } from '../components/Tile';
 import { Icon } from '../components/Icon';
 import { Sheet } from '../components/Sheet';
@@ -23,6 +25,8 @@ function lightFor(door: Arranged, list: Arranged[]) {
   return list.find((a) => a.type === 'Lightbulb' && a.room === door.room && /light|garage/i.test(a.name));
 }
 
+const cameraName = (a: Arranged) => (/camera/i.test(a.name) ? a.name : `${a.name} camera`);
+
 export function Home() {
   const { api, fail, toast, signOut } = useApp();
   const status = usePoll(() => api.status(), 10000, fail);
@@ -31,7 +35,7 @@ export function Home() {
   const [openId, setOpenId] = useState<string | null>(null);
   const [menu, setMenu] = useState(false);
   const [confirmRestart, setConfirmRestart] = useState(false);
-  const [sheet, setSheet] = useState<'pairing' | 'backup' | 'notifications' | 'new' | null>(null);
+  const [sheet, setSheet] = useState<'pairing' | 'backup' | 'notifications' | 'new' | 'night' | null>(null);
   const [theme, pickTheme] = useState(getTheme);
   const [unseen, setUnseen] = useState(isUnseen);
   const showNew = () => { setMenu(false); setSheet('new'); markSeen(); setUnseen(false); };
@@ -39,6 +43,9 @@ export function Home() {
 
   const s = status.data;
   const all = arrange(list ?? [], layout);
+  useNightItems(all, list !== undefined);
+  // One picture per camera, under the name of its first tile.
+  const cameras = [...new Map(all.filter((a) => a.camera && !a.hidden).map((a) => [a.camera!, a] as const).reverse()).values()].reverse();
   const doors = all.filter((a) => a.type === 'GarageDoorOpener' && !a.hidden);
   // Favorites in the order they were starred; until there are any, suggest a few switchable ones
   // (narrow screens show the first three, see .suggested).
@@ -80,6 +87,7 @@ export function Home() {
       )}
       {list === undefined && <div class="card skeleton" style={{ height: '120px' }} />}
       <SummaryChips items={summarize(all)} />
+      {list && <NightCard all={all} onOpen={() => setSheet('night')} />}
       <div class="home-top">
       {doors.map((d) => <GarageCard key={d.id} door={d} light={lightFor(d, all)} set={set} />)}
 
@@ -114,9 +122,17 @@ export function Home() {
         </section>
       )}
 
+      {cameras.map((c) => (
+        <section key={c.camera}>
+          <div class="section-head"><h2>{cameraName(c)}</h2></div>
+          <CameraPicture camera={c.camera!} name={cameraName(c)} />
+        </section>
+      ))}
+
       {open && <AccessorySheet a={open} rooms={roomsOf(all, layout)} set={set} onClose={() => setOpenId(null)} />}
 
       {sheet === 'pairing' && <PairingSheet onClose={() => setSheet(null)} />}
+      {sheet === 'night' && <NightSheet all={all} set={set} onNotifications={() => setSheet('notifications')} onClose={() => setSheet(null)} />}
       {sheet === 'new' && <WhatsNewSheet onClose={() => setSheet(null)} />}
       {sheet === 'backup' && <BackupSheet onClose={() => setSheet(null)} />}
       {sheet === 'notifications' && <NotificationsSheet onClose={() => setSheet(null)} />}

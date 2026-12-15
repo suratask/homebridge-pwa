@@ -4,6 +4,7 @@ import { joinClimate } from './climate';
 import { joinEchos } from './echo';
 import { foldDevices } from './devices';
 import { joinPurifiers } from './purifier';
+import type { Device } from './inventory';
 import type { Pairing } from './pairing';
 import { DoorState, type Accessory, type Backend, type Bridge, type Plugin, type ServerStatus } from './api';
 
@@ -31,7 +32,8 @@ export class DemoApi implements Backend {
     { id: 'glight', name: 'Garage Light', type: 'Lightbulb', room: 'Garage', writable: ['On'], values: { On: false } },
     { id: 'porch', name: 'Porch Light', type: 'Lightbulb', room: 'Outside', writable: ['On', 'Brightness'], values: { On: true, Brightness: 80 } },
     { id: 'door', name: 'Front Door', type: 'LockMechanism', room: 'Outside', writable: ['LockTargetState'], values: { LockCurrentState: 1, LockTargetState: 1 } },
-    { id: 'drive', name: 'Driveway', type: 'MotionSensor', room: 'Outside', writable: [], values: { MotionDetected: false } },
+    { id: 'drive-c', name: 'Driveway', type: 'CameraRTPStreamManagement', room: 'Outside', device: 'CAM/1', writable: [], values: {} },
+    { id: 'drive', name: 'Driveway', type: 'MotionSensor', room: 'Outside', device: 'CAM/1', writable: [], values: { MotionDetected: false } },
     { id: 'lamp', name: 'Floor Lamp', type: 'Lightbulb', room: 'Living Room', writable: ['On', 'Brightness'], values: { On: true, Brightness: 45 } },
     { id: 'tv', name: 'TV', type: 'Television', room: 'Living Room', device: 'tv', writable: ['Active', 'RemoteKey'], values: { Active: 0 } },
     { id: 'tv-s', name: 'TV Speaker', type: 'TelevisionSpeaker', room: 'Living Room', device: 'tv', writable: ['VolumeSelector'], values: {} },
@@ -67,6 +69,7 @@ export class DemoApi implements Backend {
   ];
 
   private pluginList: Plugin[] = [
+    { name: 'homebridge', displayName: 'Homebridge', description: '', installedVersion: '1.8.4', latestVersion: '1.8.4', updateAvailable: false, verified: true, core: true },
     { name: 'homebridge-ratgdo', displayName: 'Homebridge ratgdo', description: 'Local control of Security+ garage openers', installedVersion: '2.1.0', latestVersion: '2.2.0', updateAvailable: true, verified: true },
     { name: 'homebridge-hue', displayName: 'Homebridge Hue', description: 'Philips Hue bridges', installedVersion: '0.13.4', latestVersion: '0.13.5', updateAvailable: true, verified: true },
     { name: 'homebridge-tplink-smarthome', displayName: 'TP-Link Smart Home', description: 'Plugs and switches', installedVersion: '8.0.1', latestVersion: '8.0.1', updateAvailable: false, verified: true },
@@ -170,6 +173,22 @@ export class DemoApi implements Backend {
     this.hueRestarted = Date.now();
   }
 
+  async saveBackup() { await wait(900); return Date.now(); }
+
+  async devices(): Promise<Device[]> {
+    await wait(150);
+    return this.items.map((a) => ({ bridge: 'demo', name: a.name }));
+  }
+
+  /** A drawn driveway, so the demo shows nobody's real home. */
+  async picture() {
+    await wait(400);
+    const time = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    return new Blob([`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720"><rect width="1280" height="720" fill="#8fb8d8"/><path d="M0 330l260-120 300 110 320-160 400 150v60H0z" fill="#5f7f6a"/><path d="M0 360h1280v360H0z" fill="#6f8f5f"/><path d="M520 360h240l300 360H220z" fill="#8a8a8e"/><path d="M860 250h300v170H860z" fill="#d9cdb8"/><path d="M840 250l170-100 170 100z" fill="#7a4f3a"/><path d="M930 310h160v110H930z" fill="#f2f2f2"/><text x="32" y="690" font-family="sans-serif" font-size="30" fill="#fff">Demo picture · ${time}</text></svg>`], { type: 'image/svg+xml' });
+  }
+
+  private hue = { poll: 10, sensors: true, scenes: [{ name: 'Movie night', phrase: 'dim the living room' }], level: 'normal' };
+
   async backup() {
     await wait(800);
     return new File(['Sample file from the demo, not a real backup.'], 'demo-backup.txt', { type: 'text/plain' });
@@ -177,8 +196,19 @@ export class DemoApi implements Backend {
 
   watchAccessories() { return () => {}; }
 
-  async app<T>(method: string, path: string): Promise<T> {
+  async app<T>(method: string, path: string, body?: unknown): Promise<T> {
     await wait(150);
+    if (path.startsWith('/app/settings')) {
+      if (method === 'PUT') { Object.assign(this.hue, (body as { changes: object }).changes); return {} as T; }
+      if (!path.includes('homebridge-hue')) return { state: 'elsewhere', fields: [], elsewhere: [] } as T;
+      const base = { description: '' };
+      return { state: 'ok', elsewhere: ['Bridge password'], fields: [
+        { ...base, key: 'sensors', title: 'Show sensors', type: 'switch', value: this.hue.sensors },
+        { ...base, key: 'poll', title: 'Check every (seconds)', type: 'number', whole: true, min: 5, max: 60, value: this.hue.poll },
+        { ...base, key: 'level', title: 'Messages in the log', type: 'choice', options: [{ value: 'normal', label: 'Normal' }, { value: 'all', label: 'Everything' }], value: this.hue.level },
+        { key: 'scenes', title: 'Scenes', description: 'Each one becomes a switch.', type: 'rows', value: this.hue.scenes, columns: [{ key: 'name', title: 'Name', max: 60 }, { key: 'phrase', title: 'What it does', max: 200 }] }
+      ] } as T;
+    }
     if (path === '/app/activity') {
       if (method === 'DELETE') this.events = [];
       return { events: this.events, problem: null } as T;

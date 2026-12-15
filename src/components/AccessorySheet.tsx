@@ -4,6 +4,7 @@ import { detailRows, showTemp } from '../details';
 import { fahrenheit } from '../units';
 import { useApp } from '../context';
 import { joinedIds, toggle, toggleFavorite, updateLayout, type Arranged } from '../organizer';
+import { CameraPicture } from './CameraPicture';
 import { Icon } from './Icon';
 import { PurifierControls } from './PurifierControls';
 import { Remote } from './Remote';
@@ -82,6 +83,8 @@ export function AccessorySheet({ a, rooms, set, onClose }: Props) {
       </div>
 
       {doorWarning(a) && <p class="danger small" role="alert">{doorWarning(a)}</p>}
+
+      {a.camera && <CameraPicture camera={a.camera} name={a.name} />}
 
       {action && (
         <button class={`btn big-toggle${isOn(a) ? ' on' : ''}`} onClick={() => set(a, action.characteristic, action.value)}>

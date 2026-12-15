@@ -7,6 +7,7 @@ import { joinEchos } from './echo';
 import { foldDevices } from './devices';
 import { joinGarages } from './garage';
 import { joinPurifiers } from './purifier';
+import type { Device } from './inventory';
 import { toPairings, type Pairing, type RawPairing } from './pairing';
 import { io, type Socket } from 'socket.io-client';
 
@@ -34,13 +35,15 @@ export interface Accessory {
   room: string;
   values: Record<string, unknown>;
   writable: string[]; // characteristic types that can be set
+  at?: string; // where the server finds it: bridge/accessory/service
+  camera?: string; // the camera this belongs to, if it can give a picture
   device?: string; // shared by every service of one physical device
   battery?: Battery;
   model?: string;
   volumeId?: string; // a TV's speaker, which takes the volume buttons
   muted?: boolean; // only for TVs that can be muted
   inputs?: { id: number; name: string }[]; // a TV's inputs, or an Echo's shortcuts
-  doorSensor?: { id: string; open: boolean; disagrees: boolean }; // the separate sensor on the same garage door
+  doorSensor?: { id: string; at?: string; open: boolean; disagrees: boolean }; // the separate sensor on the same garage door
   parts?: Accessory[]; // other entries shown in the same tile: a purifier's light and filter, a thermometer's humidity, an Echo's Do Not Disturb
 }
 
@@ -54,6 +57,7 @@ export interface Plugin {
   latestVersion?: string;
   updateAvailable: boolean;
   verified: boolean;
+  core?: boolean; // Homebridge itself
 }
 
 /** A plugin that runs on its own bridge, so it can be restarted by itself. */
@@ -70,6 +74,10 @@ export interface Backend {
   setValue(id: string, characteristic: string, value: unknown): Promise<void>;
   plugins(): Promise<Plugin[]>;
   searchPlugins(query: string): Promise<Plugin[]>;
+  /** Saves a backup on the Homebridge machine and returns when it was made. */
+  saveBackup(): Promise<number>;
+  /** Every device Homebridge lists now. */
+  devices(): Promise<Device[]>;
   updatePlugin(name: string, onOutput: (text: string) => void): Promise<void>;
   /** Setup codes for Apple Home. Homebridge only gives them to administrators. */
   pairings(): Promise<Pairing[]>;
@@ -82,6 +90,8 @@ export interface Backend {
   watchAccessories(onChange: () => void, onLive: (live: boolean) => void): () => void;
   /** The app's own server features, under /app/. */
   app<T>(method: 'GET' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<T>;
+  /** A recent still picture from a camera. */
+  picture(camera: string): Promise<Blob>;
   tailLog(onData: (text: string) => void): () => void;
 }
 
@@ -182,6 +192,7 @@ const num = (v: unknown, fallback = 0) => (typeof v === 'number' && Number.isFin
 interface RawService {
   uniqueId: string;
   type: string;
+  iid?: number;
   aid?: number; // 0 for every Matter accessory
   instance?: { username?: string };
   serviceName?: string;
@@ -266,6 +277,7 @@ export class HomebridgeApi implements Backend {
         values: s.values ?? {},
         model: s.accessoryInformation?.Model,
         writable: (s.serviceCharacteristics ?? []).filter((c) => c.canWrite).map((c) => c.type),
+        at: s.aid && s.iid && s.instance?.username ? `${s.instance.username.toUpperCase()}/${s.aid}/${s.iid}` : undefined,
         device: s.aid && s.instance?.username ? `${s.instance.username}/${s.aid}` : undefined
       })))))));
   }
@@ -278,7 +290,32 @@ export class HomebridgeApi implements Backend {
   }
 
   async plugins(): Promise<Plugin[]> {
-    return (await this.get<RawPlugin[]>('/api/plugins')).map(toPlugin);
+    const [list, core] = await Promise.all([
+      this.get<RawPlugin[]>('/api/plugins'),
+      soft(this.get<RawPlugin | undefined>('/api/status/homebridge-version'), undefined)
+    ]);
+    const plugins = list.filter((p) => p.name !== 'homebridge').map(toPlugin);
+    return core?.installedVersion ? [{ ...toPlugin({ ...core, name: 'homebridge', displayName: 'Homebridge' }), core: true }, ...plugins] : plugins;
+  }
+
+  async saveBackup() {
+    const newest = async () => Math.max(0, ...(await this.get<{ timestamp: string }[]>('/api/backup/scheduled-backups')).map((b) => new Date(b.timestamp).getTime()).filter(Number.isFinite));
+    const before = await adminOnly(newest(), 'install updates');
+    await adminOnly(request('/api/backup', { method: 'POST' }, this.token), 'install updates');
+    const at = await newest();
+    if (at <= before) throw new Error("Homebridge didn't save a backup.");
+    return at;
+  }
+
+  async devices() {
+    const found = new Map<string, Device>();
+    for (const s of await this.get<RawService[]>('/api/accessories')) {
+      const bridge = s.instance?.username;
+      if (!bridge) continue;
+      const name = s.accessoryInformation?.Name || s.serviceName || s.type;
+      found.set(`${bridge}/${s.aid || s.uniqueId}`, { bridge, name });
+    }
+    return [...found.values()];
   }
 
   async searchPlugins(query: string): Promise<Plugin[]> {
@@ -306,7 +343,9 @@ export class HomebridgeApi implements Backend {
       s.on('disconnect', lost);
       if (s.connected) quiet();
       else { s.once('connect', connected); wait(CONNECT_MS, "Couldn't connect to Homebridge. Nothing was updated."); }
-      s.emit('update', { name, version: 'latest', termCols: 80, termRows: 24 }, (res: unknown) => {
+      const size = { version: 'latest', termCols: 80, termRows: 24 };
+      const [action, what] = name === 'homebridge' ? ['homebridge-update', size] : ['update', { name, ...size }];
+      s.emit(action, what, (res: unknown) => {
         stop();
         const err = (res as { error?: unknown } | undefined)?.error;
         if (err) reject(new Error(typeof err === 'string' ? err : 'Update failed. Check the logs.'));
@@ -379,6 +418,12 @@ export class HomebridgeApi implements Backend {
     // Servers from before this feature answer with the app's own page.
     if (!res.headers.get('Content-Type')?.includes('json')) throw new Error('Update the app on your Homebridge machine to use this.');
     return await res.json() as T;
+  }
+
+  async picture(camera: string) {
+    const blob = await (await requestRaw(`/app/camera?id=${encodeURIComponent(camera)}`, {}, this.token)).blob();
+    if (!blob.type.startsWith('image/')) throw new Error('Update the app on your Homebridge machine to use this.');
+    return blob;
   }
 
   tailLog(onData: (text: string) => void) {
