@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import { describe, iconFor, isOn, tapAction } from '../accessory';
+import { batteryText, describe, iconFor, isOn, tapAction } from '../accessory';
 import { toggle, updateLayout, type Arranged } from '../organizer';
 import { Icon } from './Icon';
 import { Sheet } from './Sheet';
@@ -57,7 +57,7 @@ export function AccessorySheet({ a, rooms, set, onClose }: Props) {
   const w = a.writable;
   const action = tapAction(a);
   const shownControls = new Set(['On', 'Active', 'Brightness', 'RotationSpeed', 'TargetPosition', 'TargetTemperature', 'TargetDoorState', 'LockTargetState']);
-  const readings = Object.entries(a.values).filter(([k]) => !shownControls.has(k) || !w.includes(k));
+  const readings = Object.entries(a.values).filter(([k]) => (!shownControls.has(k) || !w.includes(k)) && k !== 'StatusLowBattery');
 
   const saveName = () => {
     const n = name.trim();
@@ -99,6 +99,7 @@ export function AccessorySheet({ a, rooms, set, onClose }: Props) {
         <div class="grow min0">
           <div class="muted small">{a.room}</div>
           <div class="acc-status" aria-live="polite">{describe(a)}</div>
+          {a.battery && <div class={a.battery.low ? 'low small' : 'muted small'}>{batteryText(a)}</div>}
         </div>
       </div>
 

@@ -2,6 +2,7 @@
 // The app is served from the same origin as that API (see server/server.mjs),
 // so every request is a relative /api/... path and needs no CORS.
 
+import { foldDevices } from './devices';
 import { io, type Socket } from 'socket.io-client';
 
 export type ServerState = 'up' | 'down' | 'pending' | 'unknown';
@@ -28,7 +29,11 @@ export interface Accessory {
   room: string;
   values: Record<string, unknown>;
   writable: string[]; // characteristic types that can be set
+  device?: string; // shared by every service of one physical device
+  battery?: Battery;
 }
+
+export interface Battery { level?: number; low: boolean; charging: boolean }
 
 export interface Plugin {
   name: string;
@@ -139,6 +144,8 @@ const num = (v: unknown, fallback = 0) => (typeof v === 'number' && Number.isFin
 interface RawService {
   uniqueId: string;
   type: string;
+  aid?: number; // 0 for every Matter accessory
+  instance?: { username?: string };
   serviceName?: string;
   values?: Record<string, unknown>;
   serviceCharacteristics?: { type: string; canWrite?: boolean; value?: unknown }[];
@@ -193,7 +200,7 @@ export class HomebridgeApi implements Backend {
     ]);
     const roomOf = new Map<string, string>();
     for (const room of layout) for (const s of room.services ?? []) roomOf.set(s.uniqueId, room.name);
-    return services
+    return foldDevices(services
       .filter((s) => s.type !== 'AccessoryInformation' && s.type !== 'ProtocolInformation')
       .map((s) => ({
         id: s.uniqueId,
@@ -201,8 +208,9 @@ export class HomebridgeApi implements Backend {
         type: s.type,
         room: roomOf.get(s.uniqueId) ?? 'Default Room',
         values: s.values ?? {},
-        writable: (s.serviceCharacteristics ?? []).filter((c) => c.canWrite).map((c) => c.type)
-      }));
+        writable: (s.serviceCharacteristics ?? []).filter((c) => c.canWrite).map((c) => c.type),
+        device: s.aid && s.instance?.username ? `${s.instance.username}/${s.aid}` : undefined
+      })));
   }
 
   async setValue(id: string, characteristic: string, value: unknown) {

@@ -1,5 +1,6 @@
 // A pretend Homebridge server, so the app can be tried without one.
 
+import { foldDevices } from './devices';
 import { DoorState, type Accessory, type Backend, type Plugin, type ServerStatus } from './api';
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -28,7 +29,8 @@ export class DemoApi implements Backend {
     { id: 'bedlamp', name: 'Bedside Lamp', type: 'Lightbulb', room: 'Bedroom', writable: ['On', 'Brightness'], values: { On: false, Brightness: 30 } },
     { id: 'blinds', name: 'Blinds', type: 'WindowCovering', room: 'Living Room', writable: ['TargetPosition'],
       values: { CurrentPosition: 100, TargetPosition: 100, PositionState: 2 } },
-    { id: 'backdoor', name: 'Back Door', type: 'ContactSensor', room: 'Kitchen', writable: [], values: { ContactSensorState: 0, StatusLowBattery: 0 } },
+    { id: 'backdoor', name: 'Back Door', type: 'ContactSensor', room: 'Kitchen', writable: [], device: 'backdoor', values: { ContactSensorState: 0, StatusLowBattery: 0 } },
+    { id: 'backdoor-b', name: 'Back Door', type: 'Battery', room: 'Kitchen', writable: [], device: 'backdoor', values: { BatteryLevel: 12, StatusLowBattery: 1 } },
     { id: 'humid', name: 'Humidity', type: 'HumiditySensor', room: 'Bedroom', writable: [], values: { CurrentRelativeHumidity: 44 } },
     { id: 'pendant', name: 'Pendant Lights', type: 'Lightbulb', room: 'Kitchen', writable: ['On', 'Brightness'], values: { On: true, Brightness: 100 } },
     { id: 'kettle', name: 'Kettle', type: 'Outlet', room: 'Kitchen', writable: ['On'], values: { On: false } }
@@ -55,7 +57,7 @@ export class DemoApi implements Backend {
 
   async accessories() {
     await wait(150);
-    return this.items.map((a) => ({ ...a, values: { ...a.values } }));
+    return foldDevices(this.items.map((a) => ({ ...a, values: { ...a.values } })));
   }
 
   async setValue(id: string, characteristic: string, value: unknown) {

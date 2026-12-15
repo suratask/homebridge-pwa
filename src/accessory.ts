@@ -16,6 +16,8 @@ export function iconFor(a: Accessory): IconName {
     case 'WindowCovering': case 'Window': return 'blinds';
     case 'ContactSensor': case 'Door': return 'door';
     case 'HumiditySensor': return 'drop';
+    case 'Battery': case 'BatteryService': return 'battery';
+    case 'CameraOperatingMode': return 'camera';
     default: return 'sensor';
   }
 }
@@ -41,6 +43,8 @@ export function describe(a: Accessory): string {
       const p = Number(v.CurrentPosition ?? 0);
       return p <= 0 ? 'Closed' : p >= 100 ? 'Open' : `${Math.round(p)}% open`;
     }
+    case 'Battery': case 'BatteryService': return typeof v.BatteryLevel === 'number' ? `${Math.round(v.BatteryLevel)}%` : v.StatusLowBattery === 1 ? 'Low' : 'OK';
+    case 'CameraOperatingMode': return Number(v.HomeKitCameraActive ?? 1) ? 'Camera' : 'Camera off';
     case 'Thermostat': {
       const mode = ['Off', 'Heating', 'Cooling'][Number(v.CurrentHeatingCoolingState ?? 0)] ?? 'Auto';
       return `${mode} · ${formatTemp(v.TargetTemperature)}`;
@@ -52,6 +56,15 @@ export function describe(a: Accessory): string {
       }
       return a.type.replace(/([a-z])([A-Z])/g, '$1 $2');
   }
+}
+
+/** "Battery 82%", "Battery low · 12%", or null if the device has none. */
+export function batteryText(a: Accessory): string | null {
+  const b = a.battery;
+  if (!b) return null;
+  const level = b.level === undefined ? '' : `${Math.round(b.level)}%`;
+  if (b.low) return `Battery low${level ? ` · ${level}` : ''}`;
+  return `Battery ${level || 'OK'}${b.charging ? ' · Charging' : ''}`;
 }
 
 /** Whether the tile should look "lit". */

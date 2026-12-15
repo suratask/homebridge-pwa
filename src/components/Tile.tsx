@@ -55,7 +55,7 @@ export function Tile({ a, onTap, onOpen, compact, showRoom = true, editing, drag
     }
   };
 
-  const status = describe(a);
+  const status = `${describe(a)}${a.battery?.low ? ' · Low battery' : ''}`;
   return (
     <div class={`tile${on ? ' on' : ''}${compact ? ' compact' : ''}${editing ? ' editing' : ''}${dragging ? ' dragging' : ''}${a.hidden ? ' is-hidden' : ''}`} data-id={a.id}>
       <button class="tile-main" {...press}

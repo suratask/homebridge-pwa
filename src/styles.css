@@ -138,7 +138,8 @@ div.tile-main { cursor: default; }
 .tile-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; max-width: 100%; }
 .tile-name { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tile.compact .tile-name { font-size: 13px; }
-.tile-status { font-size: 13px; color: var(--muted); }
+.tile-status { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.low { color: var(--orange); }
 .tile.compact .tile-status { font-size: 12px; }
 .tile.on .tile-status, .tile.on .tile-room { color: #3c3c43; }
 .tile-room { position: absolute; top: 14px; right: 44px; font-size: 11px; font-weight: 600; color: var(--muted); pointer-events: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

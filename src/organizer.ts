@@ -191,5 +191,11 @@ export function summarize(list: Arranged[]): Summary[] {
   if (motion.length) out.push({ key: 'motion', label: `Motion: ${motion.map((m) => m.name).join(', ')}`, tone: 'info',
     filter: (a) => a.category === 'sensors', category: 'sensors' });
 
+  // Counted per device, as one device can have several tiles.
+  const low = shown.filter((a) => a.battery?.low);
+  const lowDevices = new Set(low.map((a) => a.device ?? a.id)).size;
+  if (low.length) out.push({ key: 'battery', label: lowDevices === 1 ? `${low[0].name} battery low` : `${lowDevices} low batteries`, tone: 'warn',
+    filter: (a) => low.some((d) => d.id === a.id) });
+
   return out;
 }
