@@ -13,8 +13,8 @@ const INTERNAL = new Set([
   'AccessoryRuntimeInformation', 'AccessoryMetrics', 'FirmwareUpdate', 'PowerManagement', 'WiFiSatellite', 'Tunnel', 'ServiceLabel'
 ]);
 
-/** Parts of a camera, doorbell or keypad. They only get a tile if the device has nothing else. */
-const PARTS = new Set(['Speaker', 'Microphone']);
+/** Parts of a camera, doorbell, keypad or TV. They only get a tile if the device has nothing else. */
+const PARTS = new Set(['Speaker', 'Microphone', 'TelevisionSpeaker', 'InputSource']);
 
 const isSupporting = (a: Accessory) => BATTERY.has(a.type) || INTERNAL.has(a.type) || PARTS.has(a.type);
 
