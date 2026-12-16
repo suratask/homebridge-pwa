@@ -2,6 +2,9 @@
 export interface Release { version: string; date: string; items: string[] }
 
 export const releases: Release[] = [
+  { version: '1.8.1', date: '2026-12-16', items: [
+    "An Echo Show says Screen off when its screen was turned off from Apple Home, instead of Not responding. It needs version 0.4.0 of the Echo Show plugin."
+  ] },
   { version: '1.8.0', date: '2026-12-16', items: [
     "A TV or monitor and its volume slider are one tile. Tap it for power, volume, mute and the remote.",
     'A volume slider no longer counts as a light, so All off in a room and the night check leave it alone.'

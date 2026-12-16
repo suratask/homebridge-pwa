@@ -259,6 +259,8 @@ test("a TV's inputs and mute end up on its remote", () => {
   assert.equal(echo.muted, true);
   assert.equal(acc.describe(echo), 'Remote');
   for (const Active of [0, null]) assert.equal(acc.describe({ ...echo, values: { Active } }), 'Not responding');
+  assert.equal(acc.describe({ ...echo, values: { Active: 0, SleepDiscoveryMode: 1 } }), 'Screen off');
+  assert.equal(acc.describe({ ...echo, values: { Active: 0, SleepDiscoveryMode: 0 } }), 'Not responding');
   assert.equal(acc.isOn(echo), false, 'an Echo that is simply there is not "on"');
 });
 
