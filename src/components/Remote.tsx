@@ -1,7 +1,9 @@
 import type { Accessory } from '../api';
 import { doNotDisturb } from '../echo';
+import { volumeOf } from '../tv';
 import { Icon } from './Icon';
 import { Toggle } from './PurifierControls';
+import { Slider } from './Slider';
 
 const KEY = { UP: 4, DOWN: 5, LEFT: 6, RIGHT: 7, SELECT: 8, BACK: 9, PLAY_PAUSE: 11 };
 
@@ -21,10 +23,17 @@ export function Remote({ a, simple, set }: Props) {
   // An Echo's "Fire TV" input does the same as the Home button.
   const inputs = (a.inputs ?? []).filter((i) => !simple || i.id !== 1);
   const quiet = doNotDisturb(a);
+  const level = volumeOf(a);
   return (
     <div class="remote" role="group" aria-label="Remote">
       {!simple && a.writable.includes('Active') && (
         <button class={`btn big-toggle${on ? ' on' : ''}`} onClick={() => send(a, 'Active', on ? 0 : 1)}><Icon name="power" size={22} /> {on ? 'Turn Off' : 'Turn On'}</button>
+      )}
+      {level && (
+        <>
+          <Slider label="Volume" value={level.level} onCommit={(v) => send(level.part, 'Brightness', v)} />
+          <div class="card list org-list"><Toggle id={`mute-${a.id}`} label="Mute" on={level.muted} onChange={(muted) => send(level.part, 'On', !muted)} /></div>
+        </>
       )}
       {!simple && (
         <div class="remote-pad">
@@ -39,7 +48,7 @@ export function Remote({ a, simple, set }: Props) {
         <button class="btn" onClick={press(KEY.BACK)}><Icon name={simple ? 'home' : 'back'} size={22} /> {simple ? 'Home' : 'Back'}</button>
         <button class="btn" onClick={press(KEY.PLAY_PAUSE)}><Icon name="play" size={22} /> Play / Pause</button>
       </div>
-      {a.volumeId && (
+      {a.volumeId && !level && (
         <div class="remote-row">
           <button class="btn" aria-label="Volume down" onClick={volume(1)}>Volume −</button>
           {a.muted !== undefined && <button class={`btn${a.muted ? ' on' : ''}`} aria-pressed={a.muted} onClick={() => send({ ...a, id: a.volumeId! }, 'Mute', !a.muted)}>Mute</button>}

@@ -5,6 +5,7 @@ import type { IconName } from './components/Icon';
 import { humidityOf } from './climate';
 import { airWords, alarmWords, doorWords } from './details';
 import { describePurifier } from './purifier';
+import { describeTv } from './tv';
 import { degrees } from './units';
 
 export function iconFor(a: Accessory): IconName {
@@ -94,6 +95,7 @@ export function describe(a: Accessory): string {
   switch (a.type) {
     case 'AirQualitySensor': return airWords[Number(v.AirQuality ?? -1)] ?? NO_READING;
     case 'AirPurifier': return describePurifier(a);
+    case 'Television': return describeTv(a);
     case 'SecuritySystem': return alarmWords[Number(v.SecuritySystemCurrentState ?? -1)] ?? NO_READING;
     case 'GarageDoorOpener': return doorWords[doorState(a)] ?? 'Unknown';
     case 'LockMechanism': return v.LockCurrentState === 1 ? 'Locked' : v.LockCurrentState === 0 ? 'Unlocked' : 'Jammed';

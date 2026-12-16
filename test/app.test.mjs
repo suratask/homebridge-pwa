@@ -5,11 +5,11 @@ import { createServer } from 'vite';
 
 const memory = new Map();
 Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: (k) => memory.get(k) ?? null, setItem: (k, v) => memory.set(k, String(v)), removeItem: (k) => memory.delete(k) } });
-let vite, acc, gar, dev, pair, org, sync, chart, log, pur, cli, det, room, echo, night, inv;
+let vite, acc, gar, dev, pair, org, sync, chart, log, pur, cli, det, room, echo, night, inv, tvs;
 before(async () => {
   vite = await createServer({ configFile: false, logLevel: 'error', server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', optimizeDeps: { noDiscovery: true } });
   const load = (f) => vite.ssrLoadModule(`/src/${f}.ts`);
-  acc = await load('accessory'); gar = await load('garage'); dev = await load('devices'); pair = await load('pairing'); org = await load('organizer'); sync = await load('sync'); chart = await load('chart'); log = await load('changelog'); pur = await load('purifier'); cli = await load('climate'); echo = await load('echo'); det = await load('details'); room = await load('room'); night = await load('night'); inv = await load('inventory');
+  acc = await load('accessory'); gar = await load('garage'); dev = await load('devices'); pair = await load('pairing'); org = await load('organizer'); sync = await load('sync'); chart = await load('chart'); log = await load('changelog'); pur = await load('purifier'); cli = await load('climate'); echo = await load('echo'); det = await load('details'); room = await load('room'); night = await load('night'); inv = await load('inventory'); tvs = await load('tv');
 });
 after(() => vite.close());
 
@@ -111,6 +111,20 @@ test("an Echo's Do Not Disturb and shortcut switches belong to its tile", () => 
   assert.deepEqual(list.map((x) => [x.id, (x.parts ?? []).map((p) => p.id)]), [['Bath Echo', ['Bath Echo Netflix']], ['Guest Bath Echo', ['Guest Bath Echo Do Not Disturb']],
     ['Den Echo Do Not Disturb', []], ['Garage', []], ['Bath Echo Do Not Disturb', []]]);
   assert.equal(echo.doNotDisturb(list[1]).values.On, true); assert.equal(echo.doNotDisturb(list[0]), undefined);
+});
+
+test("a monitor's volume slider belongs to its tile and is not a light", () => {
+  const tv = (o) => a('m', 'Television', { name: 'Office Monitor', device: 'd', writable: ['Active', 'RemoteKey'], values: { Active: 1 }, ...o });
+  const vol = (o) => a('v', 'Lightbulb', { name: 'Office Monitor Volume', device: 'd', writable: ['On', 'Brightness'], values: { On: true, Brightness: 34 }, ...o });
+  const [one, ...rest] = tvs.joinTvs([vol(), tv()]);
+  assert.equal(rest.length, 0); assert.equal(one.id, 'm'); assert.equal(acc.describe(one), 'On · 34%'); assert.equal(tvs.volumeOf(one).part.id, 'v');
+  assert.equal(acc.describe(tvs.joinTvs([tv(), vol({ values: { On: false, Brightness: 34 } })])[0]), 'On · Muted');
+  const off = tvs.joinTvs([tv({ values: { Active: 0 } }), vol({ values: { On: false, Brightness: 34 } })])[0];
+  assert.equal(acc.describe(off), 'Off'); assert.equal(tvs.volumeOf(off), null);
+  assert.deepEqual(room.onInRoom(org.arrange([one], blank)), [], 'All off does not mute it');
+  assert.ok(org.arrange([one], { ...blank, favorites: ['v'] })[0].favorite, 'a starred slider keeps its tile in Favorites');
+  for (const o of [{ device: 'e' }, { device: undefined }, { name: 'Shelf Light' }]) assert.equal(tvs.joinTvs([tv(), vol(o)]).length, 2);
+  assert.equal(acc.describe(tv()), 'On', 'a TV without a slider stays as it was');
 });
 
 test('details are in plain words', () => {

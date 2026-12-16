@@ -2,6 +2,10 @@
 export interface Release { version: string; date: string; items: string[] }
 
 export const releases: Release[] = [
+  { version: '1.8.0', date: '2026-12-16', items: [
+    "A TV or monitor and its volume slider are one tile. Tap it for power, volume, mute and the remote.",
+    'A volume slider no longer counts as a light, so All off in a room and the night check leave it alone.'
+  ] },
   { version: '1.7.0', date: '2026-12-15', items: [
     'Safer updates: the app saves a backup first, and after the restart it checks that every device came back. Homebridge itself can be updated here too.',
     'Night check on Home: what is still open, unlocked or on, with a button to settle each one. Choose what to check, and get a reminder at bedtime if you like.',

@@ -7,6 +7,7 @@ import { joinEchos } from './echo';
 import { foldDevices } from './devices';
 import { joinGarages } from './garage';
 import { joinPurifiers } from './purifier';
+import { joinTvs } from './tv';
 import type { Device } from './inventory';
 import { toPairings, type Pairing, type RawPairing } from './pairing';
 import { io, type Socket } from 'socket.io-client';
@@ -44,7 +45,7 @@ export interface Accessory {
   muted?: boolean; // only for TVs that can be muted
   inputs?: { id: number; name: string }[]; // a TV's inputs, or an Echo's shortcuts
   doorSensor?: { id: string; at?: string; open: boolean; disagrees: boolean }; // the separate sensor on the same garage door
-  parts?: Accessory[]; // other entries shown in the same tile: a purifier's light and filter, a thermometer's humidity, an Echo's Do Not Disturb
+  parts?: Accessory[]; // other entries shown in the same tile: a purifier's light and filter, a thermometer's humidity, an Echo's Do Not Disturb, a TV's volume slider
 }
 
 export interface Battery { level?: number; low: boolean; charging: boolean }
@@ -267,7 +268,7 @@ export class HomebridgeApi implements Backend {
     ]);
     const roomOf = new Map<string, string>();
     for (const room of layout) for (const s of room.services ?? []) roomOf.set(s.uniqueId, room.name);
-    return joinEchos(joinClimate(joinPurifiers(joinGarages(foldDevices(services
+    return joinEchos(joinClimate(joinPurifiers(joinTvs(joinGarages(foldDevices(services
       .filter((s) => s.type !== 'AccessoryInformation' && s.type !== 'ProtocolInformation')
       .map((s) => ({
         id: s.uniqueId,
@@ -279,7 +280,7 @@ export class HomebridgeApi implements Backend {
         writable: (s.serviceCharacteristics ?? []).filter((c) => c.canWrite).map((c) => c.type),
         at: s.aid && s.iid && s.instance?.username ? `${s.instance.username.toUpperCase()}/${s.aid}/${s.iid}` : undefined,
         device: s.aid && s.instance?.username ? `${s.instance.username}/${s.aid}` : undefined
-      })))))));
+      }))))))));
   }
 
   async setValue(id: string, characteristic: string, value: unknown) {

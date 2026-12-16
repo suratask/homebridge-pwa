@@ -4,6 +4,7 @@ import { joinClimate } from './climate';
 import { joinEchos } from './echo';
 import { foldDevices } from './devices';
 import { joinPurifiers } from './purifier';
+import { joinTvs } from './tv';
 import type { Device } from './inventory';
 import type { Pairing } from './pairing';
 import { DoorState, type Accessory, type Backend, type Bridge, type Plugin, type ServerStatus } from './api';
@@ -37,6 +38,9 @@ export class DemoApi implements Backend {
     { id: 'lamp', name: 'Floor Lamp', type: 'Lightbulb', room: 'Living Room', writable: ['On', 'Brightness'], values: { On: true, Brightness: 45 } },
     { id: 'tv', name: 'TV', type: 'Television', room: 'Living Room', device: 'tv', writable: ['Active', 'RemoteKey'], values: { Active: 0 } },
     { id: 'tv-s', name: 'TV Speaker', type: 'TelevisionSpeaker', room: 'Living Room', device: 'tv', writable: ['VolumeSelector'], values: {} },
+    { id: 'mon', name: 'Monitor', type: 'Television', room: 'Living Room', device: 'mon', writable: ['Active', 'RemoteKey'], values: { Active: 1 } },
+    { id: 'mon-s', name: 'Monitor Volume', type: 'TelevisionSpeaker', room: 'Living Room', device: 'mon', writable: ['VolumeSelector', 'Mute'], values: { Mute: false } },
+    { id: 'mon-v', name: 'Monitor Volume', type: 'Lightbulb', room: 'Living Room', device: 'mon', writable: ['On', 'Brightness'], values: { On: true, Brightness: 57 } },
     { id: 'echo', name: 'Kitchen Echo Show', type: 'Television', room: 'Kitchen', device: 'echo', model: 'Echo Show with Fire TV', writable: ['Active', 'RemoteKey', 'ActiveIdentifier'], values: { Active: 1, ActiveIdentifier: 0 } },
     { id: 'echo-i1', name: 'Fire TV', type: 'InputSource', room: 'Kitchen', device: 'echo', writable: [], values: { Identifier: 1 } },
     { id: 'echo-i2', name: 'Netflix', type: 'InputSource', room: 'Kitchen', device: 'echo', writable: [], values: { Identifier: 2 } },
@@ -90,7 +94,7 @@ export class DemoApi implements Backend {
 
   async accessories() {
     await wait(150);
-    return joinEchos(joinClimate(joinPurifiers(foldDevices(this.items.map((a) => ({ ...a, values: { ...a.values } }))))));
+    return joinEchos(joinClimate(joinPurifiers(joinTvs(foldDevices(this.items.map((a) => ({ ...a, values: { ...a.values } })))))));
   }
 
   async setValue(id: string, characteristic: string, value: unknown) {
