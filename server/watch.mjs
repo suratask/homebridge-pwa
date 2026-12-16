@@ -40,6 +40,7 @@ export class Watcher {
     this.bridges = new Map(); // id → { sensors, values, refreshed, downSince, reported }
     this.garages = new Map(); // key → { name, since, told: Set of subscription ids }
     this.doors = new Map(); // doors with an opener and a sensor: key → { open, differs, reported }
+    this.doorStates = new Map(); // key → { name, open, since, at: when it was last read }
     this.problem = 'Starting…';
     this.events = this.loadEvents();
     this.trends = new Trends(store, now);
@@ -139,6 +140,8 @@ export class Watcher {
       for (const s of parts) if (s.key !== key && this.garages.has(s.key)) { if (!this.garages.has(key)) this.garages.set(key, { ...this.garages.get(s.key), name }); this.garages.delete(s.key); }
       if (!open) this.garages.delete(key);
       else if (!this.garages.has(key)) this.garages.set(key, { name, since: this.now(), told: new Set() });
+      for (const s of parts) if (s.key !== key) this.doorStates.delete(s.key);
+      this.doorStates.set(key, { name, open, since: this.garages.get(key)?.since ?? 0, at: this.now() });
       if (parts.length === 1) { this.update(bridges.find((b) => b.sensors.includes(parts[0])).values, parts[0], this.doorReadings.get(parts[0])); continue; }
 
       const d = this.doors.get(key) ?? { open };

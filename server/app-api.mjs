@@ -6,6 +6,7 @@ import { createKeys, send, validSubscription } from './push.mjs';
 import { validTime, validZone } from './night.mjs';
 import { loadSettings, saveSettings, validPlugin } from './settings.mjs';
 import { picture } from './camera.mjs';
+import { cleanActivity, cleanApp, explain } from './apns.mjs';
 
 const MAX_BODY = 256 * 1024;
 const MAX_PHONES = 20;
@@ -35,13 +36,13 @@ export const cleanLayout = (l = {}) => ({
 export const cleanPrefs = (p = {}) => ({
   garage: p.garage !== false, battery: p.battery !== false, plugins: p.plugins !== false,
   garageMinutes: [5, 10, 15, 30, 60].includes(p.garageMinutes) ? p.garageMinutes : 10,
-  updates: p.updates !== false,
+  updates: p.updates !== false, live: p.live !== false,
   night: p.night === true && validZone(p.timeZone), nightTime: validTime(p.nightTime) ? p.nightTime : '22:30', timeZone: validZone(p.timeZone) ? p.timeZone : 'UTC'
 });
 
 export class AppApi {
-  constructor({ store, verify, post, ui, storage }) {
-    Object.assign(this, { store, verify, post, ui, storage });
+  constructor({ store, verify, post, ui, storage, apns }) {
+    Object.assign(this, { store, verify, post, ui, storage, apns });
     this.sessions = new Map(); // hash of token → { user, admin, until }
     this.phones = store.read('phones.json', []);
     this.vapid = store.read('push-keys.json', null);
@@ -82,10 +83,12 @@ export class AppApi {
   }
 
   async sendTo(phone, payload) {
-    const result = await send(phone.subscription, payload, this.vapid, SUBJECT, this.post);
+    const result = phone.app ? (await this.apns.alert(phone.app, payload)).result : await send(phone.subscription, payload, this.vapid, SUBJECT, this.post);
     if (result === 'gone') this.savePhones(this.phones.filter((p) => p.id !== phone.id));
     return result;
   }
+
+  changePhone(id, change) { this.savePhones(this.phones.map((p) => (p.id === id ? { ...p, ...change } : p))); }
 
   savePhones(list) { this.phones = list; this.store.write('phones.json', list); }
 
@@ -141,7 +144,7 @@ export class AppApi {
           res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Content-Length': image.length, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
           return res.end(image);
         }
-        case 'GET /app/push': return reply(200, { publicKey: this.vapid.publicKey, available: !!this.watcher });
+        case 'GET /app/push': return reply(200, { publicKey: this.vapid.publicKey, available: !!this.watcher, apple: { ready: !!this.apns?.ready, admin } });
         case 'PUT /app/push': {
           if (!validSubscription(body.subscription)) return reply(400, { message: "This browser's notification service isn't supported." });
           const { endpoint, keys: { p256dh, auth } } = body.subscription;
@@ -156,7 +159,40 @@ export class AppApi {
           }
           return reply(200, { prefs: phone.prefs });
         }
-        case 'DELETE /app/push': this.savePhones(this.phones.filter((p) => p.subscription.endpoint !== body.endpoint)); return reply(200, {});
+        case 'PUT /app/push/key': case 'DELETE /app/push/key': {
+          if (!admin) return reply(403, { message: 'Only a Homebridge administrator can change the Apple key.' });
+          if (req.method === 'DELETE') this.apns.removeKey();
+          else if (!this.apns.saveKey(body.id, body.key)) return reply(400, { message: "That isn't an Apple key file. It is called AuthKey_ and ten letters and numbers." });
+          return reply(200, { ready: this.apns.ready });
+        }
+        case 'PUT /app/push/apple': {
+          const app = cleanApp(body);
+          if (!app) return reply(400, { message: "The app's notification address isn't valid." });
+          const id = crypto.createHash('sha256').update(app.token).digest('hex').slice(0, 16);
+          const old = this.phones.find((p) => p.id === id);
+          const others = this.phones.filter((p) => p.id !== id);
+          if (others.length >= MAX_PHONES) return reply(400, { message: 'Too many devices get notifications already.' });
+          const phone = { id, user, app, prefs: cleanPrefs(body.prefs), activity: old?.activity ?? null };
+          this.savePhones([...others, phone]);
+          if (body.test) {
+            const { result, reason } = await this.apns.alert(app, { title: 'Notifications are on', body: 'This is a test from Homebridge.', tag: 'test', url: '/#/home' });
+            if (result === 'gone') this.savePhones(this.phones.filter((p) => p.id !== id));
+            if (result !== 'ok') return reply(502, { message: explain(reason) });
+          }
+          return reply(200, { prefs: phone.prefs });
+        }
+        case 'PUT /app/push/apple/live': {
+          const phone = this.phones.find((p) => p.app && p.app.token === body.token && p.user === user);
+          if (!phone) return reply(404, { message: "This device doesn't get notifications." });
+          const activity = cleanActivity(body.activity);
+          // The same one again, for example after the app restarted.
+          if (activity?.token !== phone.activity?.token) this.changePhone(phone.id, { activity });
+          return reply(200, {});
+        }
+        case 'DELETE /app/push/apple': this.savePhones(this.phones.filter((p) => !(p.app && p.app.token === body.token))); return reply(200, {});
+        case 'DELETE /app/push':
+          if (typeof body.endpoint !== 'string') return reply(400, { message: 'Which device?' });
+          this.savePhones(this.phones.filter((p) => p.subscription?.endpoint !== body.endpoint)); return reply(200, {});
         default: return reply(404, { message: 'Not found' });
       }
     } catch (e) {

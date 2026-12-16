@@ -23,6 +23,8 @@ import { Store } from './store.mjs';
 import { Watcher } from './watch.mjs';
 import { Night } from './night.mjs';
 import { Updates } from './updates.mjs';
+import { Apns } from './apns.mjs';
+import { Live } from './live.mjs';
 import { readStates } from './hap.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'dist');
@@ -126,13 +128,16 @@ const ui = async (...args) => {
 
 const store = new Store(process.env.DATA_DIR ?? path.resolve(root, '..', 'data'));
 const storage = process.env.HB_STORAGE;
-const appApi = new AppApi({ store, verify, ui, storage });
+// APNS_TEST_URL is only for trying this out without Apple.
+const test = process.env.APNS_TEST_URL;
+const apns = new Apns({ store, ...(test && { hosts: { production: test, sandbox: test } }) });
+const appApi = new AppApi({ store, verify, ui, storage, apns });
 if (storage) {
   const configFile = path.join(storage, 'config.json');
   const notify = (wants, payload) => { appApi.notify(wants, payload).catch((e) => console.error(`Notification failed: ${e.message}`)); };
   const watcher = appApi.watcher = new Watcher({ configFile, store, notify });
   appApi.night = new Night({ store, notify, phones: () => appApi.phones, readStates: () => readStates(configFile) });
-  watcher.also = [appApi.night, new Updates({ storage, store, notify, record: (...e) => watcher.record(...e) })];
+  watcher.also = [appApi.night, new Updates({ storage, store, notify, record: (...e) => watcher.record(...e) }), new Live({ store, api: appApi, apns, watcher })];
   watcher.start();
 }
 

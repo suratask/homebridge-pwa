@@ -21,6 +21,7 @@ An installable web app for your iPhone (or any phone) that manages your Homebrid
 - **Night check:** one line on Home for everything that is still open, unlocked or on, with a button to settle each one. Choose what counts, and get a reminder at bedtime if you like. Accessories that Homebridge publishes on their own, such as a camera's light, show in the app but not in the reminder.
 - **Cameras:** a recent still picture on Home, the same one Apple Home shows. Nothing is stored.
 - **Notifications:** garage left open, low battery, plugin stopped, updates available, and the night check at bedtime. Turn them on per device under *Home → ⋯ → Notifications*. On iPhone this needs the app on your Home Screen and opened over HTTPS. They are not a replacement for your smoke, CO or burglar alarm.
+- **iPhone app notifications:** a native app signed by your own Apple developer account can get the same messages through Apple, and show an open garage door on its Lock Screen. An administrator gives the server an APNs key, which stays in the data folder and is never sent back.
 - **Backup:** saves Homebridge's own backup file to your device. It contains the passwords your plugins use.
 - **Plugins:** installed plugins, updates with live output that save a backup first and check afterwards that every device came back, simple settings (the gear; passwords stay on the Homebridge website), status and restart for plugins that run on their own bridge, and a search for new plugins.
 - **Logs:** live log stream, filtered by plugin, Warnings or Errors, with search, pause, download and share.
@@ -142,6 +143,7 @@ Vite serves the app with hot reload and passes `/api` and `/socket.io` to your H
 | `src/push.ts`, `public/push-sw.js` | Notifications on the device |
 | `server/server.mjs` | Dependency-free static server with an API and WebSocket proxy |
 | `server/app-api.mjs` | Layout, activity and notification settings. Every request is checked against your Homebridge sign-in |
+| `server/apns.mjs`, `server/live.mjs` | Notifications through Apple for a native app, and the open garage door on its Lock Screen |
 | `server/watch.mjs`, `server/hap.mjs` | Reads sensors from Homebridge on the same machine, for activity and notifications |
 | `server/night.mjs`, `server/updates.mjs` | The bedtime reminder, and notices about new versions (asks registry.npmjs.org) |
 | `server/settings.mjs`, `server/camera.mjs` | Simple plugin settings, and camera pictures |

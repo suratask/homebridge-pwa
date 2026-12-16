@@ -2,6 +2,9 @@
 export interface Release { version: string; date: string; items: string[] }
 
 export const releases: Release[] = [
+  { version: '1.9.0', date: '2026-12-16', items: [
+    'The server can send notifications to the iPhone app, and show an open garage door on its Lock Screen. This needs a key from your Apple developer account.'
+  ] },
   { version: '1.8.1', date: '2026-12-16', items: [
     "An Echo Show says Screen off when its screen was turned off from Apple Home, instead of Not responding. It needs version 0.4.0 of the Echo Show plugin."
   ] },
