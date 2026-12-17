@@ -35,9 +35,9 @@ While a garage door is open, the installed app's Home Screen icon shows a badge.
 - **Insecure mode** turned on, so accessories can be controlled. In the Homebridge UI: *Settings → Homebridge Settings → Insecure mode (-I)*. It is on by default in most installs.
 - Node.js 18 or newer on the machine that runs the app (your Homebridge machine already has it).
 
-## Put it online at bridge.modcaststudios.app
+## Put it online at your own address
 
-To use the app at **https://bridge.modcaststudios.app**, at home and away, run `./scripts/setup-cloudflare.sh` on your Homebridge machine and follow **[docs/CLOUDFLARE.md](docs/CLOUDFLARE.md)**. That sets up a Cloudflare Tunnel (no router changes) and Cloudflare Access (an email code before anyone sees the page). The app already handles an expired Access sign-in.
+To use the app at home and away, at an address on your own domain, run `./scripts/setup-cloudflare.sh bridge.example.com` (with your address) on your Homebridge machine and follow **[docs/CLOUDFLARE.md](docs/CLOUDFLARE.md)**. That sets up a Cloudflare Tunnel (no router changes) and Cloudflare Access (an email code before anyone sees the page). The app already handles an expired Access sign-in.
 
 The rest of this section covers running it on your home network only.
 

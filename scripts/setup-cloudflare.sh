@@ -1,16 +1,15 @@
 #!/usr/bin/env bash
-# Puts the Homebridge app online at https://bridge.modcaststudios.app through a Cloudflare Tunnel.
+# Puts the Homebridge app online at an address of your own through a Cloudflare Tunnel.
 # Run on your Homebridge machine (Raspberry Pi or other Debian/Ubuntu Linux), from the project folder:
 #
-#   ./scripts/setup-cloudflare.sh                      # uses bridge.modcaststudios.app
-#   ./scripts/setup-cloudflare.sh other.example.com    # or another hostname on your Cloudflare domain
+#   ./scripts/setup-cloudflare.sh bridge.example.com    # a hostname on your own Cloudflare domain
 #
 # Safe to run again: steps that are already done are skipped.
 # Afterwards, protect the address with Cloudflare Access (see docs/CLOUDFLARE.md). Do that before you use it.
 
 set -euo pipefail
 
-HOSTNAME_FQDN="${1:-bridge.modcaststudios.app}"
+HOSTNAME_FQDN="${1:-}"
 TUNNEL_NAME="homebridge-bridge"
 APP_PORT="${PORT:-8582}"
 HOMEBRIDGE_URL="${HOMEBRIDGE_URL:-http://localhost:8581}"
@@ -20,6 +19,8 @@ RUN_USER="$(id -un)"
 step() { printf '\n\033[1;34m==>\033[0m %s\n' "$1"; }
 fail() { printf '\033[1;31mError:\033[0m %s\n' "$1" >&2; exit 1; }
 
+[[ "$HOSTNAME_FQDN" =~ ^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$ ]] || fail "Say which address to use, on a domain in your own Cloudflare account. For example: $0 bridge.example.com"
+[[ ! "$HOSTNAME_FQDN" =~ (^|\.)example\.(com|net|org)$ ]] || fail "$HOSTNAME_FQDN is only an example. Use a domain in your own Cloudflare account."
 [ "$(id -u)" -ne 0 ] || fail "Run this as your normal user (it asks for sudo when needed), not as root."
 command -v node >/dev/null || fail "Node.js is not installed. Homebridge machines normally have it: check that you're on the right one."
 command -v systemctl >/dev/null || fail "This script needs systemd (Raspberry Pi OS, Debian, Ubuntu)."
