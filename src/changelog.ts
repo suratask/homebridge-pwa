@@ -2,6 +2,9 @@
 export interface Release { version: string; date: string; items: string[] }
 
 export const releases: Release[] = [
+  { version: '1.14.0', date: '2026-12-18', items: [
+    'The iPhone app can check off Alexa reminders. It needs version 0.11.0 of the Echo Show plugin.'
+  ] },
   { version: '1.13.0', date: '2026-12-18', items: [
     'The iPhone app can show your upcoming Alexa reminders. It needs version 0.10.0 of the Echo Show plugin.'
   ] },
