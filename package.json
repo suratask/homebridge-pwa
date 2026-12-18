@@ -1,6 +1,6 @@
 {
   "name": "homebridge-pwa",
-  "version": "1.15.0",
+  "version": "1.16.0",
   "private": true,
   "description": "Installable web app for managing a Homebridge server and its accessories",
   "type": "module",
