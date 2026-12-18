@@ -21,10 +21,14 @@ test('asks the plugin with its key, passes its answers and its refusals on', asy
     fs.writeFileSync(path.join(storage, 'echo-show-local.json'), JSON.stringify({ port: plugin.address().port, key: 'k1' }));
     assert.deepEqual(await echoRoute(storage, 'GET /app/echo/alerts'), { items: [{ id: 't1' }], now: 1 });
     await echoRoute(storage, 'POST /app/echo/alerts/cancel', { id: 't1', extra: 'dropped' });
+    await echoRoute(storage, 'POST /app/echo/alerts/timer', { echo: 'Kitchen Echo', minutes: 10, label: 'pasta', extra: 'dropped' });
+    await echoRoute(storage, 'POST /app/echo/alerts/add', { id: 't1', minutes: 5 });
     await assert.rejects(echoRoute(storage, 'POST /app/echo/announce', { message: 'Hi', echos: [] }), (e) => e.status === 400 && e.message === 'Choose at least one Echo.');
     assert.equal(await echoRoute(storage, 'GET /app/echo/other'), undefined);
-    assert.deepEqual(seen.map((s) => s.slice(0, 3)), [['GET', '/alerts', 'Bearer k1'], ['POST', '/alerts/cancel', 'Bearer k1'], ['POST', '/announce', 'Bearer k1']]);
+    assert.deepEqual(seen.map((s) => s.slice(0, 3)), [['GET', '/alerts', 'Bearer k1'], ['POST', '/alerts/cancel', 'Bearer k1'], ['POST', '/alerts/timer', 'Bearer k1'], ['POST', '/alerts/add', 'Bearer k1'], ['POST', '/announce', 'Bearer k1']]);
     assert.equal(seen[1][3], JSON.stringify({ id: 't1' }));
+    assert.equal(seen[2][3], JSON.stringify({ echo: 'Kitchen Echo', minutes: 10, label: 'pasta' }));
+    assert.equal(seen[3][3], JSON.stringify({ id: 't1', minutes: 5 }));
   } finally { plugin.close(); }
   // The plugin has stopped: a plain message, not a crash.
   await assert.rejects(echoRoute(storage, 'GET /app/echo/playing'), (e) => e.status === 502 && /not running/.test(e.message));
