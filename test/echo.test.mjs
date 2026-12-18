@@ -1,0 +1,31 @@
+// Passing timers, music and announcements through to the Echo Show plugin.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs'; import http from 'node:http'; import os from 'node:os'; import path from 'node:path';
+import { echoRoute } from '../server/echo.mjs';
+
+test('asks the plugin with its key, passes its answers and its refusals on', async () => {
+  const storage = fs.mkdtempSync(path.join(os.tmpdir(), 'hb-echo-'));
+  await assert.rejects(echoRoute(storage, 'GET /app/echo/alerts'), (e) => e.status === 404 && /Timers, music and announcements/.test(e.message));
+  const seen = [];
+  const plugin = http.createServer((req, res) => {
+    const parts = []; req.on('data', (d) => parts.push(d));
+    req.on('end', () => {
+      seen.push([req.method, req.url, req.headers.authorization, Buffer.concat(parts).toString()]);
+      if (req.url === '/announce') { res.writeHead(400); return res.end(JSON.stringify({ message: 'Choose at least one Echo.' })); }
+      res.writeHead(200); res.end(JSON.stringify({ items: [{ id: 't1' }], now: 1 }));
+    });
+  });
+  await new Promise((r) => plugin.listen(0, '127.0.0.1', r));
+  try {
+    fs.writeFileSync(path.join(storage, 'echo-show-local.json'), JSON.stringify({ port: plugin.address().port, key: 'k1' }));
+    assert.deepEqual(await echoRoute(storage, 'GET /app/echo/alerts'), { items: [{ id: 't1' }], now: 1 });
+    await echoRoute(storage, 'POST /app/echo/alerts/cancel', { id: 't1', extra: 'dropped' });
+    await assert.rejects(echoRoute(storage, 'POST /app/echo/announce', { message: 'Hi', echos: [] }), (e) => e.status === 400 && e.message === 'Choose at least one Echo.');
+    assert.equal(await echoRoute(storage, 'GET /app/echo/other'), undefined);
+    assert.deepEqual(seen.map((s) => s.slice(0, 3)), [['GET', '/alerts', 'Bearer k1'], ['POST', '/alerts/cancel', 'Bearer k1'], ['POST', '/announce', 'Bearer k1']]);
+    assert.equal(seen[1][3], JSON.stringify({ id: 't1' }));
+  } finally { plugin.close(); }
+  // The plugin has stopped: a plain message, not a crash.
+  await assert.rejects(echoRoute(storage, 'GET /app/echo/playing'), (e) => e.status === 502 && /not running/.test(e.message));
+});

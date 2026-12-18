@@ -7,6 +7,7 @@ import { validTime, validZone } from './night.mjs';
 import { loadSettings, saveSettings, validPlugin } from './settings.mjs';
 import { picture } from './camera.mjs';
 import { cleanActivity, cleanApp, explain } from './apns.mjs';
+import { echoRoute } from './echo.mjs';
 
 const MAX_BODY = 256 * 1024;
 const MAX_PHONES = 20;
@@ -106,6 +107,10 @@ export class AppApi {
       const query = (name) => new URL(req.url, 'http://x').searchParams.get(name) ?? '';
       const route = `${req.method} ${req.url.split('?')[0]}`;
       const body = req.method === 'GET' ? null : await readBody(req);
+      if (route.includes(' /app/echo/')) {
+        const answer = await echoRoute(this.storage, route, body);
+        return answer === undefined ? reply(404, { message: 'Not found' }) : reply(200, answer);
+      }
       switch (route) {
         case 'GET /app/layout': return reply(200, this.store.read('layouts.json', {})[user] ?? { rev: 0 });
         case 'PUT /app/layout': {
