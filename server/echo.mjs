@@ -51,6 +51,7 @@ export async function echoRoute(storage, route, body) {
     case 'GET /app/echo/shopping': return ask(storage, 'GET', '/lists/shopping');
     case 'POST /app/echo/shopping/add': return ask(storage, 'POST', '/lists/shopping/add', { value: body?.value });
     case 'POST /app/echo/shopping/check': return ask(storage, 'POST', '/lists/shopping/check', { id: body?.id, done: body?.done });
+    case 'GET /app/echo/reminders': return ask(storage, 'GET', '/reminders');
     case 'GET /app/echo/playing': return ask(storage, 'GET', '/playing');
     case 'POST /app/echo/playing': return ask(storage, 'POST', '/playing', { echo: body?.echo, command: body?.command });
     case 'POST /app/echo/announce': return ask(storage, 'POST', '/announce', { message: body?.message, echos: body?.echos });
